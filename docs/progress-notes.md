@@ -11,7 +11,7 @@
 - 저장소: `skngyj/toong`. 작업 브랜치 `claude/kind-darwin-6zhjjp` → PR로 `main`에 합침.
 - 서버: Supabase 프로젝트 `qdytkjgqiugdezgwptgw` (Postgres + RLS + 보안 정의 RPC, 익명 로그인, pg_cron, Edge Function `scan-receipt`).
 - 영수증 인식: Gemini API `gemini-3.5-flash-lite` (무료 등급). 키는 Supabase 비밀 값 `GEMINI_API_KEY`에만 있음(사용자가 직접 넣음).
-- 앱 빌드: `main`에 합칠 때마다 GitHub Actions가 APK를 만들어 Releases `build-N`에 올림(`toong.apk`). 서명 키가 고정되지 않아 새 빌드 설치 전 기존 앱 삭제 필요(기록·가계부도 지워짐).
+- 앱 빌드: `main`에 합칠 때마다 GitHub Actions가 APK를 만들어 Releases `build-N`에 올림(`toong.apk`). 앱 ID `kr.toong.app`, 고정 서명 키(GitHub Secrets 4개)로 서명해 덮어쓰기 업데이트. 키 파일·비밀번호는 사용자가 저장소 밖에 보관(잃으면 다시 지우고 설치). build-19 이하(`com.example.toong`)에서 넘어올 때만 한 번 삭제.
 
 ## 2. 주차별 일정 (현재: 3주차 끝, 다음 주 4주차)
 

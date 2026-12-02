@@ -45,9 +45,11 @@ flutter run
 
 `main`에 합칠 때마다 GitHub Actions([`android-apk.yml`](.github/workflows/android-apk.yml))가 테스트를 돌리고 APK를 만들어 [Releases](https://github.com/skngyj/toong/releases)에 올립니다.
 
-1. 저장소 Settings → Secrets and variables → Actions → **New repository secret**에 `SUPABASE_URL`과 `SUPABASE_PUBLISHABLE_KEY`를 넣습니다. 처음 한 번만 하면 됩니다.
+1. 저장소 Settings → Secrets and variables → Actions → **New repository secret**에 `SUPABASE_URL`과 `SUPABASE_PUBLISHABLE_KEY`, 그리고 고정 서명 키 4개(`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`)를 넣습니다. 처음 한 번만 하면 됩니다. 서명 키가 없으면 빌드가 멈춥니다.
 2. 휴대폰 브라우저에서 Releases의 최신 빌드를 열고 `toong.apk`를 받아 설치합니다. 처음이면 "출처를 알 수 없는 앱 설치"를 허용합니다.
-3. 새 빌드를 설치할 때는 이전 앱을 먼저 지웁니다. 아직 고정 서명 키가 없어 빌드마다 서명이 달라 덮어쓰기 설치가 되지 않습니다.
+3. 새 빌드는 이전 앱 위에 덮어써서 설치합니다. 빌드마다 같은 키로 서명하므로 기록·가계부가 그대로 남습니다. 앱 ID가 `com.example.toong`이던 build-19 이하가 깔려 있으면 한 번만 지우고 설치합니다.
+
+서명 키 파일(`toong-release.jks`)과 비밀번호는 저장소에 올리지 않고 따로 보관합니다. 잃어버리면 다음 빌드부터 다시 지우고 설치해야 합니다. 앱 ID는 `kr.toong.app`이며 바꾸면 다른 앱이 됩니다.
 
 Actions 탭의 **Android APK → Run workflow**로 직접 빌드할 수도 있습니다.
 
