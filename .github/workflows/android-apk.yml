@@ -5,6 +5,13 @@
 #   SUPABASE_URL              예: https://xxxx.supabase.co
 #   SUPABASE_PUBLISHABLE_KEY  예: sb_publishable_...
 # 둘 다 앱에 들어가도 되는 공개용 값이다. secret key나 Gemini 키는 넣지 않는다.
+#
+# 고정 서명 키(앱을 지우지 않고 업데이트하려면 빌드마다 같은 키로 서명해야 한다):
+#   ANDROID_KEYSTORE_BASE64   키 파일(toong-release.jks)을 base64로 바꾼 값
+#   ANDROID_KEYSTORE_PASSWORD 키 파일 비밀번호
+#   ANDROID_KEY_ALIAS         키 이름(toong)
+#   ANDROID_KEY_PASSWORD      키 비밀번호
+# 키 파일과 비밀번호는 저장소 밖에 따로 보관한다. 잃어버리면 다시 지우고 설치해야 한다.
 name: Android APK
 
 on:
@@ -36,6 +43,21 @@ jobs:
             exit 1
           fi
 
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # 키가 없으면 빌드마다 다른 디버그 키로 서명돼 덮어쓰기 설치가 깨지므로 멈춘다.
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD를 저장소 Secrets에 넣어주세요."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/toong-release.jks"
+          echo "TOONG_KEYSTORE_PATH=$RUNNER_TEMP/toong-release.jks" >> "$GITHUB_ENV"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -58,12 +80,23 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          TOONG_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TOONG_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TOONG_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           flutter build apk --release \
             --build-number=${{ github.run_number }} \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
           cp build/app/outputs/flutter-apk/app-release.apk toong.apk
+          # 고정 키로 서명됐는지 확인한다(디버그 키면 멈춘다).
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs toong.apk | tee certs.txt | head -5
+          if grep -qi "CN=Android Debug" certs.txt; then
+            echo "::error::디버그 키로 서명됐어요. 서명 키 Secrets를 확인해주세요."
+            exit 1
+          fi
+          rm -f "$TOONG_KEYSTORE_PATH"
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -74,6 +107,7 @@ jobs:
             커밋 ${{ github.sha }} 기준 Android APK입니다.
 
             설치 방법: 휴대폰 브라우저에서 아래 toong.apk를 받아 엽니다. 처음이면 "출처를 알 수 없는 앱 설치"를 허용합니다.
-            이전 빌드가 설치되어 있으면 먼저 지운 뒤 설치하세요(빌드마다 서명이 달라 덮어쓰기 설치가 안 됩니다).
+            고정 서명 키로 서명한 빌드라 이전 빌드 위에 덮어써서 업데이트할 수 있어요(기록·가계부가 그대로 남아요).
+            build-19 이하(앱 ID com.example.toong)가 깔려 있다면 마지막으로 한 번만 지우고 설치해야 해요.
           files: toong.apk
           make_latest: true

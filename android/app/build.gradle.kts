@@ -17,8 +17,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.toong"
+        // 앱 ID. 바꾸면 다른 앱이 되어 업데이트가 안 되므로 그대로 둔다.
+        applicationId = "kr.toong.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -31,11 +31,25 @@ android {
         versionName = flutter.versionName
     }
 
+    // 고정 서명 키. GitHub Actions가 Secrets에서 키 파일을 복원하고 아래 환경 변수를 넘긴다.
+    // 같은 키로 서명해야 앱을 지우지 않고 덮어써서 업데이트할 수 있다.
+    // 키가 없는 내 PC 빌드는 지금처럼 디버그 키로 서명한다.
+    val releaseKeystore = System.getenv("TOONG_KEYSTORE_PATH")?.let { file(it) }
+    signingConfigs {
+        if (releaseKeystore != null && releaseKeystore.exists()) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("TOONG_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("TOONG_KEY_ALIAS")
+                keyPassword = System.getenv("TOONG_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
         }
     }
 }
