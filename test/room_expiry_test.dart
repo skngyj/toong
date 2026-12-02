@@ -76,15 +76,18 @@ void main() {
     expect(saved.lastActivityAt, now);
 
     now = now.add(const Duration(hours: 30));
+    // 방 코드는 1시간 뒤 만료되므로 방장이 새 코드를 만든다. 새 코드는 입력이 아니다.
+    final renewed = await store.renewCode(saved);
+    expect(renewed.lastActivityAt, saved.lastActivityAt);
     final owner = prefs.getString('toong_actor_id')!;
     await prefs.setString('toong_actor_id', 'friend-actor');
-    final joined = await store.joinRoom(room.code, '지수');
+    final joined = await store.joinRoom(renewed.code, '지수');
     expect(joined.lastActivityAt, now);
-    // 이미 참여한 방에 다시 들어가는 것은 입력이 아니다.
-    final rejoinedAt = now.add(const Duration(hours: 1));
+    // 이미 참여한 방에 다시 들어가는 것은 입력이 아니다. 코드가 만료돼도 다시 열 수 있다.
+    final rejoinedAt = now.add(const Duration(hours: 2));
     now = rejoinedAt;
     expect(
-      (await store.joinRoom(room.code, '지수')).lastActivityAt,
+      (await store.joinRoom(renewed.code, '지수')).lastActivityAt,
       joined.lastActivityAt,
     );
 

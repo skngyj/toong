@@ -24,6 +24,18 @@ const roomExpiredMessage = '48시간 동안 입력이 없어 삭제된 방입니
 const roomMissingMessage = '방을 찾을 수 없어요. 48시간 동안 입력이 없어 삭제되었을 수 있습니다.';
 const roomExpiryNotice = '정산을 완료하지 않고 48시간 동안 입력이 없으면 방이 삭제됩니다.';
 
+/// 방 코드(와 방 링크·QR)는 만든 뒤 이 시간 동안만 새 참여자가 쓸 수 있다.
+/// 방장이 새 코드를 만들면 다시 시작되고 이전 코드는 바로 쓸 수 없다.
+const roomCodeLimit = Duration(hours: 1);
+const roomCodeExpiredMessage = '만료된 방 코드예요. 방장에게 새 코드를 받아주세요.';
+
+/// 방 코드가 만료되기까지 남은 시간을 "48분 남음", "곧 만료", "만료됨"으로 보여준다.
+String codeRemainingLabel(Duration left) {
+  if (left <= Duration.zero) return '만료됨';
+  if (left < const Duration(minutes: 1)) return '곧 만료';
+  return '${left.inMinutes}분 남음';
+}
+
 /// 방 링크. 누르면 앱이 열리고 닉네임만 입력해 같은 방에 입장한다.
 ///
 /// 코드를 경로에 둔다. `?code=`로 두면 Supabase 로그인 콜백으로 오인된다.
@@ -233,6 +245,7 @@ class Room {
     this.completedAt,
     this.paidTransfers = const [],
     this.accounts = const {},
+    this.codeExpiresAt,
   });
   final String id;
   final String code;
@@ -257,6 +270,20 @@ class Room {
 
   /// 송금 완료 표시들. 서버가 관리한다(앱의 저장으로는 바뀌지 않는다).
   final List<PaidTransfer> paidTransfers;
+
+  /// 방 코드 만료 시각. 서버가 관리한다. 예전에 저장된 방은 null(만료된 것으로 본다).
+  final DateTime? codeExpiresAt;
+
+  /// [now]에 방 코드로 새 참여자가 들어올 수 있으면 true.
+  bool codeActiveAt(DateTime now) =>
+      codeExpiresAt != null && now.isBefore(codeExpiresAt!);
+
+  /// [now]부터 방 코드 만료까지 남은 시간. 지났으면 0.
+  Duration codeLeftAt(DateTime now) => codeExpiresAt == null
+      ? Duration.zero
+      : codeExpiresAt!.difference(now).isNegative
+      ? Duration.zero
+      : codeExpiresAt!.difference(now);
 
   /// 참여자별 송금받을 계좌(참여자 id → 계좌). 서버가 관리한다(앱의 저장으로는 바뀌지 않는다).
   final Map<String, BankAccount> accounts;
@@ -331,9 +358,11 @@ class Room {
     DateTime? completedAt,
     List<PaidTransfer>? paidTransfers,
     Map<String, BankAccount>? accounts,
+    String? code,
+    DateTime? codeExpiresAt,
   }) => Room(
     id: id,
-    code: code,
+    code: code ?? this.code,
     name: name,
     ownerMemberId: ownerMemberId,
     members: members ?? this.members,
@@ -346,6 +375,7 @@ class Room {
     completedAt: completedAt ?? this.completedAt,
     paidTransfers: paidTransfers ?? this.paidTransfers,
     accounts: accounts ?? this.accounts,
+    codeExpiresAt: codeExpiresAt ?? this.codeExpiresAt,
   );
 
   Map<String, dynamic> toJson() => {
@@ -366,6 +396,7 @@ class Room {
       for (final MapEntry(:key, :value) in accounts.entries)
         key: value.toJson(),
     },
+    'code_expires_at': codeExpiresAt?.toUtc().toIso8601String(),
   };
 
   /// [fallbackActivity]는 이 필드가 생기기 전에 저장된 방에 쓰인다.
@@ -406,6 +437,7 @@ class Room {
           if (key is String && BankAccount.fromJson(value) != null)
             key: BankAccount.fromJson(value)!,
     },
+    codeExpiresAt: _time(json['code_expires_at']),
   );
   static DateTime? _time(Object? value) =>
       value is String ? DateTime.parse(value).toUtc() : null;
