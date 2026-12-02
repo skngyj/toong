@@ -56,6 +56,9 @@ abstract class RoomStore {
   /// 참여자의 송금받을 계좌를 등록·수정한다. [account]가 null이면 지운다.
   /// 본인 계좌, 또는 방장이 앱 없이 추가한(미연결) 사람의 계좌만 바꿀 수 있다.
   Future<Room> setAccount(Room room, String memberId, BankAccount? account);
+
+  /// 방장이 새 방 코드를 만든다. 지금부터 [roomCodeLimit] 동안 쓸 수 있고 이전 코드는 바로 막힌다.
+  Future<Room> renewCode(Room room);
 }
 
 /// 한 방에 있을 수 있는 최대 인원.
@@ -351,15 +354,7 @@ class LocalRoomStore implements RoomStore {
   Future<Room> createRoom(String name, String nickname) async {
     final rooms = await _all();
     final actor = await actorId();
-    final alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    final random = Random.secure();
-    String code;
-    do {
-      code = List.generate(
-        7,
-        (_) => alphabet[random.nextInt(alphabet.length)],
-      ).join();
-    } while (rooms.any((r) => r.code == code));
+    final code = _newCode(rooms);
     final member = Member(id: newId(), name: nickname, actorId: actor);
     final room = Room(
       id: newId(),
@@ -370,9 +365,44 @@ class LocalRoomStore implements RoomStore {
       expenses: [],
       version: 0,
       lastActivityAt: _now,
+      codeExpiresAt: _now.add(roomCodeLimit),
     );
     await _write([...rooms, room]);
     return room;
+  }
+
+  /// 헷갈리는 글자(0·O·1·I)를 뺀 7자리 방 코드. 다른 방과 겹치지 않게 만든다.
+  String _newCode(List<Room> rooms) {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final random = Random.secure();
+    String code;
+    do {
+      code = List.generate(
+        7,
+        (_) => alphabet[random.nextInt(alphabet.length)],
+      ).join();
+    } while (rooms.any((r) => r.code == code));
+    return code;
+  }
+
+  @override
+  Future<Room> renewCode(Room room) async {
+    final rooms = await _all();
+    final index = rooms.indexWhere((r) => r.id == room.id);
+    if (index < 0) throw StateError(roomMissingMessage);
+    final current = _live(rooms[index]);
+    if (!current.owns(await actorId())) {
+      throw StateError('방장만 새 방 코드를 만들 수 있어요.');
+    }
+    _editable(current);
+    final updated = current.copyWith(
+      code: _newCode(rooms),
+      codeExpiresAt: _now.add(roomCodeLimit),
+      version: current.version + 1,
+    );
+    rooms[index] = updated;
+    await _write(rooms);
+    return updated;
   }
 
   @override
@@ -384,6 +414,8 @@ class LocalRoomStore implements RoomStore {
     final room = _live(rooms[index]);
     if (room.actorMember(actor) != null) return room;
     _editable(room);
+    // 새로 들어오는 사람만 방 코드 만료를 확인한다.
+    if (!room.codeActiveAt(_now)) throw StateError(roomCodeExpiredMessage);
     final updated = room.copyWith(
       members: [
         ...room.members,
@@ -459,6 +491,7 @@ class LocalRoomStore implements RoomStore {
       version: blank.version,
       lastActivityAt: blank.lastActivityAt,
       sourceRoomId: current.id,
+      codeExpiresAt: blank.codeExpiresAt,
     );
     final rooms = await _all();
     final index = rooms.indexWhere((r) => r.id == blank.id);
@@ -629,6 +662,14 @@ class CloudRoomStore implements RoomStore {
           'p_holder': account?.holder.trim(),
         },
       ),
+    );
+  }
+
+  @override
+  Future<Room> renewCode(Room room) async {
+    await _signIn();
+    return _room(
+      await client.rpc('renew_toong_code', params: {'p_room_id': room.id}),
     );
   }
 

@@ -1122,6 +1122,23 @@ class _RoomPageState extends State<RoomPage> {
     );
   }
 
+  /// 방장이 새 방 코드를 만든다. 지금 코드가 아직 살아 있으면 한 번 묻는다.
+  Future<void> renewCode() async {
+    final r = room!;
+    if (r.codeActiveAt(DateTime.now()) &&
+        !await confirm(
+          '새 방 코드를 만들까요?',
+          '지금 코드 ${r.code}와 그 링크·QR은 바로 쓸 수 없게 돼요. '
+              '새 코드는 ${roomCodeLimit.inHours}시간 동안 쓸 수 있어요.',
+        )) {
+      return;
+    }
+    await act(
+      widget.store.renewCode,
+      '새 방 코드를 만들었어요. ${roomCodeLimit.inHours}시간 동안 쓸 수 있어요.',
+    );
+  }
+
   /// 참여자 칩을 누르면 계좌를 보거나 등록한다. 본인 계좌, 방장은 미연결 사람 계좌만 바꿀 수 있다.
   Future<void> accountOf(Member member) async {
     final r = room!;
@@ -1236,73 +1253,10 @@ class _RoomPageState extends State<RoomPage> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
               children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('방 코드'),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                r.code,
-                                style: const TextStyle(
-                                  fontSize: 26,
-                                  letterSpacing: 3,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: () async {
-                                await Clipboard.setData(
-                                  ClipboardData(text: r.code),
-                                );
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('방 코드를 복사했어요.'),
-                                    ),
-                                  );
-                                }
-                              },
-                              icon: const Icon(Icons.copy),
-                              tooltip: '방 코드 복사',
-                            ),
-                            // 새 참여자가 들어올 수 있는 방에서만 입장 QR을 보여준다.
-                            if (!r.isFrozen &&
-                                !r.isCompleted &&
-                                !r.isExpiredAt(now))
-                              IconButton(
-                                onPressed: () => showRoomQr(context, r),
-                                icon: const Icon(Icons.qr_code_2),
-                                tooltip: '입장 QR 보기',
-                              ),
-                          ],
-                        ),
-                        TextButton.icon(
-                          onPressed: () async {
-                            await Clipboard.setData(
-                              ClipboardData(text: roomLink(r.code)),
-                            );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    '방 링크를 복사했어요. 친구에게 보내면 링크로 바로 들어올 수 있어요.',
-                                  ),
-                                ),
-                              );
-                            }
-                          },
-                          icon: const Icon(Icons.link),
-                          label: const Text('방 링크 복사'),
-                        ),
-                      ],
-                    ),
-                  ),
+                _RoomCodeCard(
+                  room: r,
+                  now: now,
+                  onRenew: owner ? renewCode : null,
                 ),
                 const SizedBox(height: 10),
                 _ExpiryCard(
@@ -1519,6 +1473,121 @@ class _RoomPageState extends State<RoomPage> {
                   ),
               ],
             ),
+    );
+  }
+}
+
+/// 방 코드 카드. 코드는 만든 뒤 1시간 동안만 새 참여자가 쓸 수 있다.
+class _RoomCodeCard extends StatelessWidget {
+  const _RoomCodeCard({required this.room, required this.now, this.onRenew});
+  final Room room;
+  final DateTime now;
+
+  /// 방장에게만 있다. 새 방 코드를 만든다.
+  final VoidCallback? onRenew;
+
+  Future<void> copy(BuildContext context, String text, String done) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = room;
+    // 얼린 방·완료된 방·기한이 지난 방은 코드와 상관없이 새로 들어올 수 없다.
+    final open = !r.isFrozen && !r.isCompleted && !r.isExpiredAt(now);
+    final active = open && r.codeActiveAt(now);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Text('방 코드'),
+                const Spacer(),
+                if (open)
+                  Text(
+                    active ? codeRemainingLabel(r.codeLeftAt(now)) : '만료됨',
+                    key: const Key('code-left'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: active ? toongSub : toongDanger,
+                    ),
+                  ),
+              ],
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    r.code,
+                    style: TextStyle(
+                      fontSize: 26,
+                      letterSpacing: 3,
+                      fontWeight: FontWeight.bold,
+                      color: active ? _ink : toongLine,
+                      decoration: active || !open
+                          ? null
+                          : TextDecoration.lineThrough,
+                    ),
+                  ),
+                ),
+                if (active) ...[
+                  IconButton(
+                    onPressed: () => copy(context, r.code, '방 코드를 복사했어요.'),
+                    icon: const Icon(Icons.copy),
+                    tooltip: '방 코드 복사',
+                  ),
+                  IconButton(
+                    onPressed: () => showRoomQr(context, r, now: now),
+                    icon: const Icon(Icons.qr_code_2),
+                    tooltip: '입장 QR 보기',
+                  ),
+                ],
+              ],
+            ),
+            if (active)
+              Text(
+                '새 참여자는 ${codeRemainingLabel(r.codeLeftAt(now)).replaceAll(' 남음', '')} 안에 '
+                '이 코드·링크·QR로 들어올 수 있어요.',
+                style: const TextStyle(fontSize: 12.5, color: toongSub),
+              )
+            else if (open)
+              Text(
+                onRenew != null
+                    ? '코드가 만료됐어요. 친구를 더 부르려면 새 코드를 만들어주세요.'
+                    : '코드가 만료됐어요. 친구를 더 부르려면 방장에게 새 코드를 요청해주세요.',
+                style: const TextStyle(fontSize: 12.5, color: toongDanger),
+              ),
+            Wrap(
+              spacing: 4,
+              children: [
+                if (active)
+                  TextButton.icon(
+                    onPressed: () => copy(
+                      context,
+                      roomLink(r.code),
+                      '방 링크를 복사했어요. ${codeRemainingLabel(r.codeLeftAt(now)).replaceAll(' 남음', '')} 안에 보내면 링크로 바로 들어올 수 있어요.',
+                    ),
+                    icon: const Icon(Icons.link),
+                    label: const Text('방 링크 복사'),
+                  ),
+                if (open && onRenew != null)
+                  TextButton.icon(
+                    onPressed: onRenew,
+                    icon: const Icon(Icons.autorenew),
+                    label: const Text('새 코드 만들기'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

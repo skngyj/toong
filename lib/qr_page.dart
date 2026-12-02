@@ -18,100 +18,104 @@ String? codeFromQr(String? raw) {
 }
 
 /// 방 입장 QR을 아래에서 올라오는 창으로 보여준다.
-Future<void> showRoomQr(BuildContext context, Room room) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: toongCanvas,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                room.name,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                '친구가 퉁 앱의 ‘방 코드로 입장 → QR 스캔’으로 찍으면 돼요.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: toongSub),
-              ),
-              const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: toongLine),
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    QrImageView(
-                      data: roomLink(room.code),
-                      size: 232,
-                      padding: EdgeInsets.zero,
-                      // 가운데 로고가 가려도 읽히도록 오류 복원 단계를 가장 높게.
-                      errorCorrectionLevel: QrErrorCorrectLevel.H,
-                      eyeStyle: const QrEyeStyle(
-                        eyeShape: QrEyeShape.square,
-                        color: toongInk,
-                      ),
-                      dataModuleStyle: const QrDataModuleStyle(
-                        dataModuleShape: QrDataModuleShape.square,
-                        color: toongInk,
-                      ),
-                      semanticsLabel: '${room.name} 방 입장 QR',
-                    ),
-                    // 흰 바탕 위 퉁 로고.
-                    Container(
-                      width: 54,
-                      height: 54,
-                      padding: const EdgeInsets.all(6),
-                      color: Colors.white,
-                      child: Image.asset('assets/logo.png'),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                room.code,
-                style: const TextStyle(
-                  fontSize: 26,
-                  letterSpacing: 3,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: room.code));
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('방 코드를 복사했어요.')),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.copy, size: 18),
-                  label: const Text('코드 복사'),
-                ),
-              ),
-            ],
+Future<void> showRoomQr(
+  BuildContext context,
+  Room room, {
+  DateTime? now,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: toongCanvas,
+  showDragHandle: true,
+  builder: (context) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            room.name,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
-        ),
+          const SizedBox(height: 4),
+          const Text(
+            '친구가 퉁 앱의 ‘방 코드로 입장 → QR 스캔’으로 찍으면 돼요.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: toongSub),
+          ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: toongLine),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                QrImageView(
+                  data: roomLink(room.code),
+                  size: 232,
+                  padding: EdgeInsets.zero,
+                  // 가운데 로고가 가려도 읽히도록 오류 복원 단계를 가장 높게.
+                  errorCorrectionLevel: QrErrorCorrectLevel.H,
+                  eyeStyle: const QrEyeStyle(
+                    eyeShape: QrEyeShape.square,
+                    color: toongInk,
+                  ),
+                  dataModuleStyle: const QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.square,
+                    color: toongInk,
+                  ),
+                  semanticsLabel: '${room.name} 방 입장 QR',
+                ),
+                // 흰 바탕 위 퉁 로고.
+                Container(
+                  width: 54,
+                  height: 54,
+                  padding: const EdgeInsets.all(6),
+                  color: Colors.white,
+                  child: Image.asset('assets/logo.png'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            room.code,
+            style: const TextStyle(
+              fontSize: 26,
+              letterSpacing: 3,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(
+            '이 코드와 QR은 ${codeRemainingLabel(room.codeLeftAt(now ?? DateTime.now())).replaceAll('남음', '뒤 만료돼요')}',
+            style: const TextStyle(fontSize: 13, color: toongSub),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: room.code));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(const SnackBar(content: Text('방 코드를 복사했어요.')));
+                }
+              },
+              icon: const Icon(Icons.copy, size: 18),
+              label: const Text('코드 복사'),
+            ),
+          ),
+        ],
       ),
-    );
+    ),
+  ),
+);
 
 /// 카메라로 방 QR을 찍어 방 코드를 돌려준다. 취소하면 null.
 /// 위젯 테스트에서 바꿔 끼울 수 있게 변수로 둔다.
