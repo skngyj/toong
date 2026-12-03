@@ -488,3 +488,158 @@ class _Quarter extends CustomClipper<Rect> {
   @override
   bool shouldReclip(_Quarter old) => old.corner != corner;
 }
+
+/// 빵빠레 연출의 종류. 소리를 붙일 때 종류마다 다른 소리를 고른다.
+enum FanfareKind { goldenBell, emperor }
+
+/// 빵빠레 소리. 지금은 소리 없이 진동만 낸다. 소리를 넣을 때는 이 인터페이스를 구현해
+/// [fanfareSound]에 바꿔 끼우면 된다(예: 효과음 파일 재생).
+abstract class FanfareSound {
+  Future<void> play(FanfareKind kind);
+}
+
+class SilentFanfare implements FanfareSound {
+  const SilentFanfare();
+  @override
+  Future<void> play(FanfareKind kind) async {}
+}
+
+FanfareSound fanfareSound = const SilentFanfare();
+
+/// 화면 가운데에 크게 한 번 떴다가 사라지는 빵빠레 연출. 눌러도 바로 닫힌다.
+Future<void> showFanfare(
+  BuildContext context, {
+  required FanfareKind kind,
+  required String title,
+  String? subtitle,
+  Duration hold = const Duration(milliseconds: 2200),
+}) async {
+  HapticFeedback.heavyImpact();
+  try {
+    await fanfareSound.play(kind);
+  } catch (_) {}
+  if (!context.mounted) return;
+  final navigator = Navigator.of(context);
+  var open = true;
+  final closing = Future<void>.delayed(hold, () {
+    if (open) navigator.pop();
+  });
+  await showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: title,
+    barrierColor: Colors.black54,
+    transitionDuration: const Duration(milliseconds: 380),
+    pageBuilder: (context, _, _) =>
+        _FanfareCard(kind: kind, title: title, subtitle: subtitle),
+    transitionBuilder: (context, animation, _, child) {
+      if (calmMotion(context)) {
+        return FadeTransition(opacity: animation, child: child);
+      }
+      return FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: CurvedAnimation(
+            parent: animation,
+            curve: Curves.elasticOut,
+            reverseCurve: Curves.easeIn,
+          ),
+          child: child,
+        ),
+      );
+    },
+  );
+  open = false;
+  await closing;
+}
+
+/// 골든벨·황제 연출에 쓰는 금색.
+const fanfareGold = Color(0xFFE2A400);
+
+class _FanfareCard extends StatelessWidget {
+  const _FanfareCard({required this.kind, required this.title, this.subtitle});
+  final FanfareKind kind;
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final bell = kind == FanfareKind.goldenBell;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Material(
+          color: Colors.transparent,
+          child: ConfettiBurst(
+            burst: 1,
+            count: 70,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(26, 26, 26, 24),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF8E1),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: fanfareGold, width: 3),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Transform.flip(
+                        flipX: true,
+                        child: const Icon(
+                          Icons.campaign,
+                          size: 44,
+                          color: fanfareGold,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(
+                        bell
+                            ? Icons.notifications_active
+                            : Icons.workspace_premium,
+                        size: 84,
+                        color: fanfareGold,
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.campaign, size: 44, color: fanfareGold),
+                    ],
+                  ),
+                  if (bell)
+                    const Text(
+                      '띠링띠링~',
+                      style: TextStyle(
+                        color: fanfareGold,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: toongInk,
+                      height: 1.35,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      subtitle!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 15, color: toongSub),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

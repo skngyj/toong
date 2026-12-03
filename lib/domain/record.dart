@@ -44,10 +44,17 @@ String buildRecordText(Room room) {
       final remainder = item.remainder > 0
           ? ' · 잔돈 ${_won(item.remainder)}원 '
                 '${room.memberName(item.remainderMemberId!)} 부담'
+                '${item.remainderGoldenBell ? ' (잔돈 골든벨)' : ''}'
                 '${item.remainderOdds == null ? '' : ' (확률 직접 정한 추첨: ${oddsLabel(room, item.remainderOdds!)})'}'
           : '';
       lines.add('   - ${item.name} ${_won(item.amount)}원 · $share$remainder');
     }
+  }
+  final bell = room.goldenBell;
+  if (bell != null) {
+    lines.add(
+      '잔돈 골든벨: ${room.memberName(bell.memberId)} 님이 잔돈 ${_won(bell.total)}원을 냄',
+    );
   }
   lines
     ..add('')

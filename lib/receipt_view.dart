@@ -318,6 +318,12 @@ class ReceiptContent extends StatelessWidget {
                 style: const TextStyle(fontSize: 11.5, color: toongSub),
               ),
         ],
+        if (room.goldenBell case final bell?)
+          ReceiptLine(
+            '잔돈 골든벨 · ${room.memberName(bell.memberId)}',
+            _won(bell.total),
+            bold: true,
+          ),
         const ReceiptDivider(),
         const Text('개인별', style: TextStyle(fontWeight: FontWeight.w700)),
         for (final m in room.members)

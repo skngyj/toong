@@ -92,6 +92,7 @@ class LineItem {
     required this.memberIds,
     this.remainderMemberId,
     this.remainderOdds,
+    this.remainderGoldenBell = false,
   });
   final String id;
   final String name;
@@ -103,14 +104,22 @@ class LineItem {
   /// 모두에게 같은 추첨 조건이 보이도록 방에 함께 저장한다.
   final Map<String, int>? remainderOdds;
 
+  /// 잔돈 골든벨로 정해졌으면 true. 골든벨을 울린 사람은 먹지 않은 메뉴의 잔돈도 낸다.
+  final bool remainderGoldenBell;
+
   /// 잔돈 부담자를 정한다. [odds]는 확률을 직접 정한 추첨일 때만 넘긴다.
-  LineItem withRemainder(String memberId, {Map<String, int>? odds}) => LineItem(
+  LineItem withRemainder(
+    String memberId, {
+    Map<String, int>? odds,
+    bool goldenBell = false,
+  }) => LineItem(
     id: id,
     name: name,
     amount: amount,
     memberIds: memberIds,
     remainderMemberId: memberId,
     remainderOdds: odds,
+    remainderGoldenBell: goldenBell,
   );
 
   int get remainder => memberIds.isEmpty ? 0 : amount % memberIds.length;
@@ -133,6 +142,9 @@ class LineItem {
     remainderOdds: clearRemainder || remainderMemberId != null
         ? null
         : remainderOdds,
+    remainderGoldenBell: clearRemainder || remainderMemberId != null
+        ? false
+        : remainderGoldenBell,
   );
 
   Map<String, dynamic> toJson() => {
@@ -142,6 +154,7 @@ class LineItem {
     'member_ids': memberIds,
     'remainder_member_id': remainderMemberId,
     if (remainderOdds != null) 'remainder_odds': remainderOdds,
+    if (remainderGoldenBell) 'remainder_golden_bell': true,
   };
   factory LineItem.fromJson(Map<String, dynamic> json) => LineItem(
     id: json['id'] as String,
@@ -150,6 +163,7 @@ class LineItem {
     memberIds: List<String>.from(json['member_ids'] as List),
     remainderMemberId: json['remainder_member_id'] as String?,
     remainderOdds: _odds(json['remainder_odds']),
+    remainderGoldenBell: json['remainder_golden_bell'] == true,
   );
 
   /// 저장된 비율을 읽는다. 모양이 이상하면 없는 것으로 본다.
@@ -374,8 +388,43 @@ class Room {
   bool usesMember(String memberId) => expenses.any(
     (e) =>
         e.payerId == memberId ||
-        e.items.any((i) => i.memberIds.contains(memberId)),
+        e.items.any(
+          (i) =>
+              i.memberIds.contains(memberId) || i.remainderMemberId == memberId,
+        ),
   );
+
+  /// 잔돈이 생기는 항목들(지출 순서대로).
+  List<({Expense expense, LineItem item})> get remainderItems => [
+    for (final e in expenses)
+      for (final i in e.items)
+        if (i.remainder > 0) (expense: e, item: i),
+  ];
+
+  /// 잔돈 골든벨이 울렸으면 울린 사람과 그 사람이 내는 골든벨 잔돈의 합. 아니면 null.
+  ({String memberId, int total})? get goldenBell {
+    final bells = [
+      for (final r in remainderItems)
+        if (r.item.remainderGoldenBell && r.item.remainderMemberId != null)
+          r.item,
+    ];
+    if (bells.isEmpty) return null;
+    return (
+      memberId: bells.first.remainderMemberId!,
+      total: bells.fold(0, (s, i) => s + i.remainder),
+    );
+  }
+
+  /// 잔돈이 2건 이상이고 모두 한 사람이 내게 됐으면 그 사람("잔돈의 황제"). 아니면 null.
+  String? get remainderEmperor {
+    final items = remainderItems;
+    if (items.length < 2 ||
+        items.any((r) => r.item.remainderMemberId == null)) {
+      return null;
+    }
+    final who = items.map((r) => r.item.remainderMemberId).toSet();
+    return who.length == 1 ? who.single : null;
+  }
 
   Room copyWith({
     List<Member>? members,
@@ -486,8 +535,10 @@ class Room {
 /// 확률을 직접 정한 잔돈 추첨의 조건을 "민수 25% · 지수 75%"처럼 보여준다.
 String oddsLabel(Room room, Map<String, int> odds) {
   final ids = odds.keys.toList();
-  final percents = weightPercents([for (final id in ids) odds[id]!]);
+  final slots = drawSlots([for (final id in ids) odds[id]!]);
   return [
-    for (final (i, id) in ids.indexed) '${room.memberName(id)} ${percents[i]}%',
+    for (final (i, id) in ids.indexed)
+      '${room.memberName(id)} ${slots.percents[i]}%',
+    if (slots.redo > 0) '다시 ${slots.redo}%',
   ].join(' · ');
 }

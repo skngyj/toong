@@ -564,11 +564,7 @@ class LocalRoomStore implements RoomStore {
     if (old == null ||
         fresh?.actorId == null ||
         old.actorId != null ||
-        current.expenses.any(
-          (e) =>
-              e.payerId == joinedId ||
-              e.items.any((i) => i.memberIds.contains(joinedId)),
-        )) {
+        current.usesMember(joinedId)) {
       throw StateError('연결할 수 없는 참여자입니다.');
     }
     final updated = current.copyWith(

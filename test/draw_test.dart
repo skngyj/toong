@@ -10,6 +10,20 @@ import 'package:toong/domain/models.dart';
 import 'package:toong/domain/record.dart';
 
 /// 항상 [value]번째 후보를 뽑는 난수.
+/// 정해 둔 값을 차례로 내놓는다. 다 쓰면 마지막 값을 계속 쓴다.
+class SeqRandom implements Random {
+  SeqRandom(this.values);
+  final List<int> values;
+  var _i = 0;
+  @override
+  int nextInt(int max) =>
+      values[_i < values.length ? _i++ : values.length - 1] % max;
+  @override
+  double nextDouble() => 0;
+  @override
+  bool nextBool() => false;
+}
+
 class FixedRandom implements Random {
   FixedRandom(this.value);
   final int value;
@@ -54,7 +68,7 @@ Future<(LocalRoomStore, Room)> roomWithRemainder() async {
 void main() {
   testWidgets('잔돈을 추첨하면 뽑힌 사람이 부담자로 저장된다', (tester) async {
     final (store, room) = await roomWithRemainder();
-    drawRandom = FixedRandom(1);
+    drawRandom = FixedRandom(40);
     await tester.pumpWidget(
       MaterialApp(
         home: RemainderPage(store: store, room: room, canEdit: true),
@@ -96,7 +110,7 @@ void main() {
 
   testWidgets('추첨 후보에서 뺀 사람은 뽑히지 않는다', (tester) async {
     final (store, room) = await roomWithRemainder();
-    drawRandom = FixedRandom(1);
+    drawRandom = FixedRandom(60);
     await tester.pumpWidget(
       MaterialApp(
         home: RemainderPage(store: store, room: room, canEdit: true),
@@ -110,7 +124,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('돌리기'));
     await tester.pumpAndSettle();
-    // 후보는 민수·현우, 두 번째 후보인 현우가 뽑힌다.
+    // 후보는 민수·현우(50%씩), 두 번째 칸인 현우가 뽑힌다.
     expect(find.text('현우 님이 잔돈 1원을 내요!'), findsOneWidget);
 
     // 취소하면 저장하지 않는다.
@@ -118,6 +132,26 @@ void main() {
     await tester.pumpAndSettle();
     final saved = await store.getRoom(room.id);
     expect(saved.expenses.single.items.single.remainderMemberId, isNull);
+  });
+
+  testWidgets('다시 칸에 멈추면 한 번 더 돌린다', (tester) async {
+    final (store, room) = await roomWithRemainder();
+    drawRandom = SeqRandom([99, 40]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RemainderPage(store: store, room: room, canEdit: true),
+      ),
+    );
+    await tester.tap(find.text('추첨으로 정하기'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('돌리기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('돌리기'));
+    await tester.pumpAndSettle();
+    expect(find.text('‘다시’에 걸렸어요! 한 번 더 돌려요.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('지수 님이 잔돈 1원을 내요!'), findsOneWidget);
   });
 
   group('확률 계산', () {
@@ -132,6 +166,18 @@ void main() {
         if (pickWeighted([1, 3], random) == 1) second++;
       }
       expect(second / 20000, closeTo(0.75, 0.02));
+    });
+
+    test('돌림판은 모두에게 같은 정수 퍼센트를 주고 남은 퍼센트는 다시 칸이 된다', () {
+      String slots(List<int> w) {
+        final r = drawSlots(w);
+        return '${r.percents.join(',')} 다시${r.redo}';
+      }
+
+      expect(slots([1, 1, 1]), '33,33,33 다시1');
+      expect(slots([1, 1]), '50,50 다시0');
+      expect(slots([1, 1, 1, 1, 1, 1, 1]), '14,14,14,14,14,14,14 다시2');
+      expect(slots([2, 1]), '66,33 다시1');
     });
 
     test('퍼센트는 합이 100이 되게 나눈다', () {
@@ -168,7 +214,7 @@ void main() {
 
   testWidgets('확률을 직접 정해 돌리면 그 확률이 결과와 함께 보인다', (tester) async {
     final (store, room) = await roomWithRemainder();
-    drawRandom = FixedRandom(1);
+    drawRandom = FixedRandom(40);
     await tester.pumpWidget(
       MaterialApp(
         home: RemainderPage(store: store, room: room, canEdit: true),
@@ -178,8 +224,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('확률 직접 정하기'));
     await tester.pumpAndSettle();
-    expect(find.text('34%'), findsOneWidget);
-    expect(find.text('33%'), findsNWidgets(2));
+    // 셋이 33%씩 똑같이 나누고 남은 1%는 '다시' 칸이다.
+    expect(find.text('33%'), findsNWidgets(3));
+    expect(find.textContaining('남은 1%는 ‘다시’ 칸'), findsOneWidget);
 
     await tester.tap(find.byTooltip('지수 확률 높이기'));
     await tester.pump();
@@ -192,7 +239,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('돌리기'));
     await tester.pumpAndSettle();
-    // 비율 1:3:1에서 두 번째 칸(1~3)인 지수가 뽑힌다.
+    // 20% · 60% · 20%에서 두 번째 칸(20~79)인 지수가 뽑힌다.
     expect(find.text('지수 님이 잔돈 1원을 내요!'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, '확인'));
     await tester.pumpAndSettle();
@@ -219,7 +266,7 @@ void main() {
 
   testWidgets('확률을 켜도 모두 같으면 보통 추첨으로 저장한다', (tester) async {
     final (store, room) = await roomWithRemainder();
-    drawRandom = FixedRandom(2);
+    drawRandom = FixedRandom(70);
     await tester.pumpWidget(
       MaterialApp(
         home: RemainderPage(store: store, room: room, canEdit: true),
@@ -233,7 +280,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('모두 같게'));
     await tester.pump();
-    expect(find.text('34%'), findsOneWidget);
+    expect(find.text('33%'), findsNWidgets(3));
     await tester.ensureVisible(find.text('돌리기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('돌리기'));
