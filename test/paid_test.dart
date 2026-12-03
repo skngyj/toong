@@ -176,6 +176,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('정산 완료'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('정산 완료'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '확인'));
@@ -219,6 +221,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('정산 완료'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('정산 완료'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '확인'));

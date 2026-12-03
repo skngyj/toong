@@ -60,6 +60,7 @@
 7. `202611260001_paid_transfers.sql` `mark_toong_transfer`, save는 `paid_transfers` 유지, 복제는 비움
 8. `202611270001_accounts.sql` `set_toong_account`, save는 `accounts` 유지, 복제는 비움, 사람 빼면 계좌도 삭제
 9. `202612020001_code_expiry.sql` `code_expires_at`(1시간), `renew_toong_code`(방장만), 입장 시 만료 확인(이미 참여자는 통과), save는 만료 시각 유지
+10. `202612030001_member_expenses.sql` `set_toong_member_expenses`(방장만), `put_toong_expense`(지출 하나 추가·수정, 참여자는 허용된 방에서 자기 지출만, `added_by`는 서버가 정함), save는 허용 설정 유지
 
 Edge Function `scan-receipt`(v8): 영수증만(메뉴판 모드 삭제), 500·503 시 1회 재시도, 가려진 이름·금액은 null로 남김, 메뉴를 못 읽어도 빈 결과(200).
 

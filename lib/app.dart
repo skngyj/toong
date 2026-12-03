@@ -1261,6 +1261,9 @@ class _RoomPageState extends State<RoomPage> {
     final manager = isOwner && !expired;
     // 얼린 방과 완료된 방은 입력을 받지 않는다.
     final owner = manager && !r.isFrozen && !r.isCompleted;
+    // 지출을 넣을 수 있는 상태(삭제 기한 전, 얼리지 않음, 완료 전)인지.
+    final editable =
+        r != null && actor != null && !expired && !r.isFrozen && !r.isCompleted;
     return Scaffold(
       appBar: AppBar(
         title: Text(r?.name ?? '방'),
@@ -1402,13 +1405,14 @@ class _RoomPageState extends State<RoomPage> {
                       child: ListTile(
                         title: Text(expense.title),
                         subtitle: Text(
-                          '${r.memberName(expense.payerId)} 결제 · ${expense.items.length}개 항목',
+                          '${r.memberName(expense.payerId)} 결제 · ${expense.items.length}개 항목'
+                          '${expense.addedBy != null && expense.addedBy != r.ownerMemberId ? ' · ${r.memberName(expense.addedBy!)} 추가' : ''}',
                         ),
                         trailing: Text(
                           money(expense.total),
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
-                        onTap: owner
+                        onTap: editable && r.canEditExpense(actor!, expense)
                             ? () => open(
                                 ExpensePage(
                                   store: widget.store,
@@ -1421,7 +1425,7 @@ class _RoomPageState extends State<RoomPage> {
                     ),
                   ),
                 const SizedBox(height: 12),
-                if (owner)
+                if (editable && r.canAddExpense(actor!))
                   Pressable(
                     child: OutlinedButton.icon(
                       onPressed: () =>
@@ -1430,9 +1434,27 @@ class _RoomPageState extends State<RoomPage> {
                       label: const Text('지출 추가'),
                     ),
                   ),
+                if (owner)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('참여자도 지출 추가'),
+                    subtitle: const Text(
+                      '켜면 참여자도 지출을 추가하고, 자기가 추가한 지출은 고칠 수 있어요. 잔돈 부담자는 방장이 정해요.',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
+                    value: r.memberExpenses,
+                    onChanged: (on) => act(
+                      (room) => widget.store.setMemberExpenses(room, on),
+                      on ? '참여자도 지출을 추가할 수 있어요.' : '이제 방장만 지출을 추가해요.',
+                    ),
+                  ),
 
-                if (!isOwner && !expired && !r.isFrozen && !r.isCompleted)
-                  const Text('지출과 잔돈 부담자는 방장이 입력할 수 있어요.'),
+                if (!isOwner && editable)
+                  Text(
+                    r.memberExpenses
+                        ? '방장이 허용해서 나도 지출을 추가할 수 있어요. 잔돈 부담자는 방장이 정해요.'
+                        : '지출과 잔돈 부담자는 방장이 입력할 수 있어요.',
+                  ),
                 const SizedBox(height: 20),
                 if (r.pendingRemainder > 0)
                   Text(
@@ -1956,17 +1978,12 @@ class _ExpensePageState extends State<ExpensePage> {
       title: title.text.trim(),
       payerId: payerId,
       items: built,
+      addedBy: widget.original?.addedBy,
     );
-    final expenses = [...widget.room.expenses];
-    final index = expenses.indexWhere((e) => e.id == expense.id);
-    if (index < 0) {
-      expenses.add(expense);
-    } else {
-      expenses[index] = expense;
-    }
     setState(() => busy = true);
     try {
-      await widget.store.saveRoom(widget.room.copyWith(expenses: expenses));
+      // 지출 하나만 저장한다. 방장은 모든 지출을, 허용된 방의 참여자는 자기 지출을 다룬다.
+      await widget.store.putExpense(widget.room, expense);
       if (mounted) Navigator.pop(context);
     } catch (error) {
       if (mounted) await showFailure(context, error);
@@ -2820,11 +2837,8 @@ class _RemainderPageState extends State<RemainderPage> {
           .map(
             (expense) => expense.id != expenseId
                 ? expense
-                : Expense(
-                    id: expense.id,
-                    title: expense.title,
-                    payerId: expense.payerId,
-                    items: expense.items
+                : expense.withItems(
+                    expense.items
                         .map(
                           (item) => item.id != itemId
                               ? item

@@ -170,18 +170,32 @@ class Expense {
     required this.title,
     required this.payerId,
     required this.items,
+    this.addedBy,
   });
   final String id;
   final String title;
   final String payerId;
   final List<LineItem> items;
+
+  /// 이 지출을 추가한 참여자 id. 예전 지출은 null(방장이 추가한 것으로 본다).
+  final String? addedBy;
   int get total => items.fold(0, (sum, item) => sum + item.amount);
+
+  /// 항목만 바꾼 같은 지출.
+  Expense withItems(List<LineItem> items) => Expense(
+    id: id,
+    title: title,
+    payerId: payerId,
+    items: items,
+    addedBy: addedBy,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
     'payer_id': payerId,
     'items': items.map((item) => item.toJson()).toList(),
+    if (addedBy != null) 'added_by': addedBy,
   };
   factory Expense.fromJson(Map<String, dynamic> json) => Expense(
     id: json['id'] as String,
@@ -192,6 +206,7 @@ class Expense {
           (item) => LineItem.fromJson(Map<String, dynamic>.from(item as Map)),
         )
         .toList(),
+    addedBy: json['added_by'] as String?,
   );
 }
 
@@ -246,6 +261,7 @@ class Room {
     this.paidTransfers = const [],
     this.accounts = const {},
     this.codeExpiresAt,
+    this.memberExpenses = false,
   });
   final String id;
   final String code;
@@ -270,6 +286,20 @@ class Room {
 
   /// 송금 완료 표시들. 서버가 관리한다(앱의 저장으로는 바뀌지 않는다).
   final List<PaidTransfer> paidTransfers;
+
+  /// 방장이 허용하면 참여자도 지출을 추가하고, 자기가 추가한 지출을 고칠 수 있다.
+  final bool memberExpenses;
+
+  /// [actorId]가 지출을 추가할 수 있으면 true(방장, 또는 허용된 방의 참여자).
+  bool canAddExpense(String actorId) =>
+      owns(actorId) || (memberExpenses && actorMember(actorId) != null);
+
+  /// [actorId]가 [expense]를 고칠 수 있으면 true(방장, 또는 허용된 방에서 자기가 추가한 지출).
+  bool canEditExpense(String actorId, Expense expense) =>
+      owns(actorId) ||
+      (memberExpenses &&
+          expense.addedBy != null &&
+          actorMember(actorId)?.id == expense.addedBy);
 
   /// 방 코드 만료 시각. 서버가 관리한다. 예전에 저장된 방은 null(만료된 것으로 본다).
   final DateTime? codeExpiresAt;
@@ -360,6 +390,7 @@ class Room {
     Map<String, BankAccount>? accounts,
     String? code,
     DateTime? codeExpiresAt,
+    bool? memberExpenses,
   }) => Room(
     id: id,
     code: code ?? this.code,
@@ -376,6 +407,7 @@ class Room {
     paidTransfers: paidTransfers ?? this.paidTransfers,
     accounts: accounts ?? this.accounts,
     codeExpiresAt: codeExpiresAt ?? this.codeExpiresAt,
+    memberExpenses: memberExpenses ?? this.memberExpenses,
   );
 
   Map<String, dynamic> toJson() => {
@@ -397,6 +429,7 @@ class Room {
         key: value.toJson(),
     },
     'code_expires_at': codeExpiresAt?.toUtc().toIso8601String(),
+    'member_expenses': memberExpenses,
   };
 
   /// [fallbackActivity]는 이 필드가 생기기 전에 저장된 방에 쓰인다.
@@ -438,6 +471,7 @@ class Room {
             key: BankAccount.fromJson(value)!,
     },
     codeExpiresAt: _time(json['code_expires_at']),
+    memberExpenses: json['member_expenses'] == true,
   );
   static DateTime? _time(Object? value) =>
       value is String ? DateTime.parse(value).toUtc() : null;

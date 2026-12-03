@@ -57,6 +57,13 @@ abstract class RoomStore {
   /// 본인 계좌, 또는 방장이 앱 없이 추가한(미연결) 사람의 계좌만 바꿀 수 있다.
   Future<Room> setAccount(Room room, String memberId, BankAccount? account);
 
+  /// 방장이 참여자 지출 추가를 허용하거나 막는다.
+  Future<Room> setMemberExpenses(Room room, bool allowed);
+
+  /// 지출 하나를 추가하거나 고친다. 방장은 모든 지출을, 허용된 방의 참여자는 새 지출과
+  /// 자기가 추가한 지출을 다룬다. 추가한 사람(addedBy)은 저장소가 정한다.
+  Future<Room> putExpense(Room room, Expense expense);
+
   /// 방장이 새 방 코드를 만든다. 지금부터 [roomCodeLimit] 동안 쓸 수 있고 이전 코드는 바로 막힌다.
   Future<Room> renewCode(Room room);
 }
@@ -386,6 +393,50 @@ class LocalRoomStore implements RoomStore {
   }
 
   @override
+  Future<Room> setMemberExpenses(Room room, bool allowed) =>
+      _ownerUpdate(room, (current, _, _) {
+        _editable(current);
+        return current.copyWith(memberExpenses: allowed);
+      });
+
+  @override
+  Future<Room> putExpense(Room room, Expense expense) async {
+    final rooms = await _all();
+    final index = rooms.indexWhere((r) => r.id == room.id);
+    if (index < 0) throw StateError(roomMissingMessage);
+    final current = _live(rooms[index]);
+    _editable(current);
+    final actor = await actorId();
+    final me = current.actorMember(actor);
+    if (me == null) throw StateError('참여 중인 방만 지출을 추가할 수 있어요.');
+    if (!current.canAddExpense(actor)) {
+      throw StateError('방장이 참여자 지출 추가를 허용하지 않았어요.');
+    }
+    final at = current.expenses.indexWhere((e) => e.id == expense.id);
+    final prev = at < 0 ? null : current.expenses[at];
+    if (prev != null && !current.canEditExpense(actor, prev)) {
+      throw StateError('다른 사람이 추가한 지출은 고칠 수 없어요.');
+    }
+    final saved = Expense(
+      id: expense.id,
+      title: expense.title,
+      payerId: expense.payerId,
+      items: expense.items,
+      addedBy: prev?.addedBy ?? me.id,
+    );
+    final expenses = [...current.expenses];
+    at < 0 ? expenses.add(saved) : expenses[at] = saved;
+    final updated = current.copyWith(
+      expenses: expenses,
+      version: current.version + 1,
+      lastActivityAt: _now,
+    );
+    rooms[index] = updated;
+    await _write(rooms);
+    return updated;
+  }
+
+  @override
   Future<Room> renewCode(Room room) async {
     final rooms = await _all();
     final index = rooms.indexWhere((r) => r.id == room.id);
@@ -661,6 +712,28 @@ class CloudRoomStore implements RoomStore {
           'p_number': account?.number.trim(),
           'p_holder': account?.holder.trim(),
         },
+      ),
+    );
+  }
+
+  @override
+  Future<Room> setMemberExpenses(Room room, bool allowed) async {
+    await _signIn();
+    return _room(
+      await client.rpc(
+        'set_toong_member_expenses',
+        params: {'p_room_id': room.id, 'p_allowed': allowed},
+      ),
+    );
+  }
+
+  @override
+  Future<Room> putExpense(Room room, Expense expense) async {
+    await _signIn();
+    return _room(
+      await client.rpc(
+        'put_toong_expense',
+        params: {'p_room_id': room.id, 'p_expense': expense.toJson()},
       ),
     );
   }
