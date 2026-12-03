@@ -46,6 +46,28 @@ class ToongApp extends StatefulWidget {
   State<ToongApp> createState() => _ToongAppState();
 }
 
+/// 화면을 옮길 때(뒤로 가기 포함) 키보드를 닫는다. 키보드가 열린 채 이전 화면으로
+/// 돌아가면 그 화면이 키보드 높이만큼 줄어든 채 그려져 배치가 깨진다.
+class KeyboardDismissObserver extends NavigatorObserver {
+  void _dismiss() => FocusManager.instance.primaryFocus?.unfocus();
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _dismiss();
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _dismiss();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _dismiss();
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      _dismiss();
+}
+
 class _ToongAppState extends State<ToongApp> {
   final navigator = GlobalKey<NavigatorState>();
   StreamSubscription<Uri>? subscription;
@@ -148,6 +170,7 @@ class _ToongAppState extends State<ToongApp> {
   @override
   Widget build(BuildContext context) => MaterialApp(
     navigatorKey: navigator,
+    navigatorObservers: [KeyboardDismissObserver()],
     title: '퉁',
     debugShowCheckedModeBanner: false,
     theme: toongTheme(),
@@ -432,6 +455,8 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    // 시작 화면에는 입력칸이 없다. 키보드 높이만큼 줄어들면 고정 배치가 넘쳐 깨진다.
+    resizeToAvoidBottomInset: false,
     body: SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
