@@ -25,6 +25,7 @@ Future<void> showBudgetAlert(BuildContext context, String? message) async {
       content: Text(message),
       actions: [
         FilledButton(
+          style: confirmStyle,
           onPressed: () => Navigator.pop(context),
           child: const Text('확인'),
         ),

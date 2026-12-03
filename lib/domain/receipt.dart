@@ -119,6 +119,14 @@ class ScannedReceipt {
 
   int get discountTotal => discounts.fold(0, (sum, d) => sum + d.amount);
 
+  /// 사용자가 확인하거나 직접 입력한 총액을 넣는다.
+  ScannedReceipt withTotal(int value) => ScannedReceipt(
+    storeName: storeName,
+    discounts: discounts,
+    total: value,
+    items: items,
+  );
+
   /// 할인을 반영한 메뉴 합계. 할인이 메뉴 합보다 크면 반영하지 않는다.
   int get netTotal =>
       discountTotal < itemsTotal ? itemsTotal - discountTotal : itemsTotal;

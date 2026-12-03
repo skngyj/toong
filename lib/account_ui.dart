@@ -200,10 +200,6 @@ class _AccountDialogState extends State<_AccountDialog> {
       Row(
         children: [
           Expanded(
-            child: FilledButton(onPressed: submit, child: const Text('확인')),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
             child: FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: toongDanger,
@@ -211,6 +207,14 @@ class _AccountDialogState extends State<_AccountDialog> {
               ),
               onPressed: () => Navigator.pop(context),
               child: const Text('취소'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton(
+              style: confirmStyle,
+              onPressed: submit,
+              child: const Text('확인'),
             ),
           ),
         ],

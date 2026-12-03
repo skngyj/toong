@@ -223,8 +223,42 @@ void main() {
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
     expect(scanner.calls, 1);
+    // 총액을 못 읽었으면 읽은 메뉴 합계(할인 반영)가 맞는지 묻는다.
+    expect(
+      find.text('결제 금액 총액이 28,000원이 맞습니까?\n읽은 메뉴 금액을 더한 값이에요(할인 반영).'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('맞아요'));
+    await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, '떡볶이'), findsNothing);
-    expect(find.text('영수증 총액을 읽지 못했어요. 금액을 확인해주세요.'), findsOneWidget);
+    expect(find.text('항목 합계가 영수증 총액 28,000원과 같아요.'), findsOneWidget);
+  });
+
+  testWidgets('총액이 아니라고 하면 직접 입력한 총액과 비교한다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(800, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = LocalRoomStore(
+      receiptScanner: FakeScanner(cafe(total: null)),
+    );
+    final room = await store.createRoom('모임', '민수');
+    pickReceiptPhoto = (_) async =>
+        (bytes: Uint8List(4), mimeType: 'image/jpeg');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ExpensePage(store: store, room: room),
+      ),
+    );
+    await tester.tap(find.text('영수증 촬영'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('아니요'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '31000');
+    await tester.tap(find.text('확인'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('영수증 총액 31,000원보다 3,000원 적어요'), findsOneWidget);
+    expect(find.text('차액 3,000원을 항목으로 추가'), findsOneWidget);
   });
 
   testWidgets('가려진 칸은 빨갛게 표시하고, 채우기 전에는 저장할 수 없다', (tester) async {

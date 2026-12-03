@@ -22,7 +22,17 @@ abstract class RoomStore {
   Future<String> actorId();
   Future<List<Room>> listRooms();
   Future<Room> createRoom(String name, String nickname);
-  Future<Room> joinRoom(String code, String nickname);
+
+  /// 방 코드로 입장한다. [claim]이 true면 새 사람을 만들지 않고, 방장이 앱 없이 추가한
+  /// 같은 이름의 참여자(미연결) 자리를 이어받는다. 지출·송금 표시·계좌가 그대로 이어진다.
+  Future<Room> joinRoom(String code, String nickname, {bool claim = false});
+
+  /// 입장 전에 [nickname]과 같은 이름의 미연결 참여자가 있는지 본다.
+  Future<bool> canClaim(String code, String nickname);
+
+  /// 참여자가 방을 나간다. 방장은 나갈 수 없다. 지출이나 잔돈에 들어간 사람은
+  /// 정산이 깨지지 않게 미연결로 남고, 아니면 참여자 목록에서 빠진다.
+  Future<void> leaveRoom(Room room);
   Future<Room> getRoom(String id);
   Future<Room> saveRoom(Room room);
   Future<Room> cloneRoom(Room source);
@@ -457,9 +467,13 @@ class LocalRoomStore implements RoomStore {
   }
 
   @override
-  Future<Room> joinRoom(String code, String nickname) async {
+  Future<Room> joinRoom(
+    String code,
+    String nickname, {
+    bool claim = false,
+  }) async {
     final rooms = await _all();
-    final index = rooms.indexWhere((r) => r.code == code.toUpperCase());
+    final index = rooms.indexWhere((r) => r.code == code.trim().toUpperCase());
     if (index < 0) throw StateError('방 코드를 찾을 수 없습니다.');
     final actor = await actorId();
     final room = _live(rooms[index]);
@@ -467,17 +481,63 @@ class LocalRoomStore implements RoomStore {
     _editable(room);
     // 새로 들어오는 사람만 방 코드 만료를 확인한다.
     if (!room.codeActiveAt(_now)) throw StateError(roomCodeExpiredMessage);
+    final target = claim ? room.claimable(nickname) : null;
+    if (claim && target == null) throw StateError(noClaimMessage);
     final updated = room.copyWith(
-      members: [
-        ...room.members,
-        Member(id: newId(), name: nickname, actorId: actor),
-      ],
+      members: target == null
+          ? [
+              ...room.members,
+              Member(id: newId(), name: nickname.trim(), actorId: actor),
+            ]
+          : [
+              for (final m in room.members)
+                m.id == target.id ? m.copyWith(actorId: actor) : m,
+            ],
       version: room.version + 1,
       lastActivityAt: _now,
     );
     rooms[index] = updated;
     await _write(rooms);
     return updated;
+  }
+
+  @override
+  Future<bool> canClaim(String code, String nickname) async {
+    final room = (await _all())
+        .where((r) => r.code == code.trim().toUpperCase())
+        .firstOrNull;
+    if (room == null) throw StateError('방 코드를 찾을 수 없습니다.');
+    final live = _live(room);
+    if (live.actorMember(await actorId()) != null) return false;
+    _editable(live);
+    if (!live.codeActiveAt(_now)) throw StateError(roomCodeExpiredMessage);
+    return live.claimable(nickname) != null;
+  }
+
+  @override
+  Future<void> leaveRoom(Room room) async {
+    final rooms = await _all();
+    final index = rooms.indexWhere((r) => r.id == room.id);
+    if (index < 0) throw StateError('방을 찾을 수 없어요.');
+    final current = rooms[index];
+    final actor = await actorId();
+    final me = current.actorMember(actor);
+    if (me == null) throw StateError('참여 중인 방이 아니에요.');
+    if (current.owns(actor)) throw StateError(ownerLeaveMessage);
+    rooms[index] = current.usesMember(me.id)
+        ? current.copyWith(
+            members: [
+              for (final m in current.members)
+                m.id == me.id ? m.copyWith(clearActor: true) : m,
+            ],
+            version: current.version + 1,
+          )
+        : current.copyWith(
+            members: current.members.where((m) => m.id != me.id).toList(),
+            accounts: {...current.accounts}..remove(me.id),
+            version: current.version + 1,
+          );
+    await _write(rooms);
   }
 
   @override
@@ -645,12 +705,38 @@ class CloudRoomStore implements RoomStore {
   );
 
   @override
-  Future<Room> joinRoom(String code, String nickname) => _withFreshSession(
-    () => client.rpc(
-      'join_toong_room',
-      params: {'p_code': code, 'p_nickname': nickname},
-    ),
-  );
+  Future<Room> joinRoom(String code, String nickname, {bool claim = false}) =>
+      _withFreshSession(
+        () => client.rpc(
+          claim ? 'claim_toong_member' : 'join_toong_room',
+          params: {'p_code': code, 'p_nickname': nickname},
+        ),
+      );
+
+  @override
+  Future<bool> canClaim(String code, String nickname) async {
+    Future<bool> peek() async =>
+        await client.rpc(
+          'peek_toong_claim',
+          params: {'p_code': code, 'p_nickname': nickname},
+        ) ==
+        true;
+    await _signIn();
+    try {
+      return await peek();
+    } on PostgrestException catch (error) {
+      if (error.code != _staleSessionCode) rethrow;
+      await client.auth.signOut(scope: SignOutScope.local);
+      await client.auth.signInAnonymously();
+      return peek();
+    }
+  }
+
+  @override
+  Future<void> leaveRoom(Room room) async {
+    await _signIn();
+    await client.rpc('leave_toong_room', params: {'p_room_id': room.id});
+  }
 
   Future<Room> _roomAction(String function, Room room) async {
     await _signIn();

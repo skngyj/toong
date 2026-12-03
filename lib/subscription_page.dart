@@ -354,6 +354,7 @@ class _SubscriptionEditPageState extends State<SubscriptionEditPage> {
           content: Text(problem!),
           actions: [
             FilledButton(
+              style: confirmStyle,
               onPressed: () => Navigator.pop(context),
               child: const Text('확인'),
             ),
@@ -714,19 +715,20 @@ class _SubscriptionDetailPageState extends State<SubscriptionDetailPage> {
             children: [
               Expanded(
                 child: FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text('확인'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: toongDanger,
                     foregroundColor: Colors.white,
                   ),
                   onPressed: () => Navigator.pop(context, false),
                   child: const Text('취소'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton(
+                  style: confirmStyle,
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('확인'),
                 ),
               ),
             ],
