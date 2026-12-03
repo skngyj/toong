@@ -31,3 +31,13 @@ List<int> weightPercents(List<int> weights) {
   }
   return result;
 }
+
+/// 돌림판 칸: 사람마다 정수 퍼센트(내림)를 나누고, 나누고 남은 퍼센트는 "다시" 칸이 된다.
+/// "다시"에 멈추면 다시 돌린다. 그래서 화면에 보이는 퍼센트가 그대로 실제 확률의 비율이고,
+/// 누구도 남는 1%를 더 가져가지 않는다.
+({List<int> percents, int redo}) drawSlots(List<int> weights) {
+  final total = weights.fold(0, (sum, w) => sum + w);
+  if (total == 0) return (percents: [for (final _ in weights) 0], redo: 0);
+  final percents = [for (final w in weights) w * 100 ~/ total];
+  return (percents: percents, redo: 100 - percents.fold(0, (a, b) => a + b));
+}

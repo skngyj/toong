@@ -41,7 +41,7 @@ String bankName(String code) =>
 typedef BankApp = ({String name, String package});
 
 const bankApps = <BankApp>[
-  (name: '토스', package: 'com.viva.republica.toss'),
+  (name: '토스', package: 'viva.republica.toss'),
   (name: '카카오뱅크', package: 'com.kakaobank.channel'),
   (name: '케이뱅크', package: 'com.kbankwith.smartbank'),
   (name: 'KB스타뱅킹', package: 'com.kbstar.kbbank'),

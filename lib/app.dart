@@ -1477,6 +1477,23 @@ class _RoomPageState extends State<RoomPage> {
                         ),
                   child: const Text('정산 결과 보기'),
                 ),
+                if (owner &&
+                    r.pendingRemainder == 0 &&
+                    r.remainderItems.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: TextButton.icon(
+                      onPressed: () => open(
+                        RemainderPage(
+                          store: widget.store,
+                          room: r,
+                          canEdit: owner,
+                        ),
+                      ),
+                      icon: const Icon(Icons.casino_outlined),
+                      label: const Text('잔돈 다시 정하기 · 골든벨'),
+                    ),
+                  ),
                 if (owner && r.expenses.isNotEmpty && r.pendingRemainder == 0)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
@@ -2366,6 +2383,12 @@ class _DrawDialogState extends State<DrawDialog>
         ..addStatusListener((status) {
           if (status == AnimationStatus.completed) {
             HapticFeedback.heavyImpact();
+            // "다시" 칸에 멈추면 잠깐 보여준 뒤 같은 조건으로 한 번 더 돌린다.
+            if (landedOnRedo) {
+              Future.delayed(const Duration(milliseconds: 900), () {
+                if (mounted && landedOnRedo && !spin.isAnimating) roll();
+              });
+            }
           }
           setState(() {});
         });
@@ -2383,8 +2406,13 @@ class _DrawDialogState extends State<DrawDialog>
     super.dispose();
   }
 
-  bool get spinning => spin.isAnimating;
-  bool get done => winner != null && spin.isCompleted;
+  bool get spinning => spin.isAnimating || landedOnRedo;
+
+  /// 돌림판이 "다시" 칸에 멈췄으면 true. 곧 다시 돌린다.
+  bool get landedOnRedo =>
+      winner != null && spin.isCompleted && slotIds[winner!] == null;
+  bool get done =>
+      winner != null && spin.isCompleted && slotIds[winner!] != null;
 
   /// 지금 화면에 그릴 후보와 비율. 돌린 뒤에는 그때의 후보를 그대로 보여준다.
   List<String> get slices => winner != null
@@ -2394,12 +2422,20 @@ class _DrawDialogState extends State<DrawDialog>
       ? poolWeights
       : [for (final id in slices) custom ? weights[id]! : 1];
 
+  /// 돌림판 칸: 후보마다 공정한 정수 퍼센트, 나누고 남은 퍼센트는 마지막 "다시" 칸(null).
+  ({List<int> percents, int redo}) get slots => drawSlots(sliceWeights);
+  List<String?> get slotIds => [...slices, if (slots.redo > 0) null];
+  List<int> get slotWeights => [
+    ...slots.percents,
+    if (slots.redo > 0) slots.redo,
+  ];
+
   /// 지금 돌림판이 돈 양(바퀴 수). 빠르게 돌다 점점 느려진다.
   double get rotation => Curves.easeOutQuart.transform(spin.value) * turns;
 
   /// 위쪽 화살표가 가리키는 칸의 위치.
   int? get pointed {
-    final ws = sliceWeights;
+    final ws = slotWeights;
     if (ws.isEmpty) return null;
     final total = ws.fold(0, (s, w) => s + w);
     // 판이 시계 방향으로 r바퀴 돌면 화살표 아래에는 원래 (1 - r) 위치가 온다.
@@ -2414,12 +2450,13 @@ class _DrawDialogState extends State<DrawDialog>
   void roll() {
     pool = widget.item.memberIds.where(candidates.contains).toList();
     poolWeights = [for (final id in pool) custom ? weights[id]! : 1];
-    winner = pickWeighted(poolWeights, drawRandom);
+    final ws = slotWeights;
+    winner = pickWeighted(ws, drawRandom);
     // 뽑힌 칸 안의 한 지점(가장자리는 피함)이 화살표에 오도록 멈출 각도를 정한다.
-    final total = poolWeights.fold(0, (s, w) => s + w);
-    final start = poolWeights.take(winner!).fold(0, (s, w) => s + w);
+    final total = ws.fold(0, (s, w) => s + w);
+    final start = ws.take(winner!).fold(0, (s, w) => s + w);
     final inside = 0.2 + drawRandom.nextDouble() * 0.6;
-    final target = (start + poolWeights[winner!] * inside) / total;
+    final target = (start + ws[winner!] * inside) / total;
     turns = 6 + (1 - target);
     lastSlice = -1;
     spin.forward(from: 0);
@@ -2436,9 +2473,14 @@ class _DrawDialogState extends State<DrawDialog>
       lastSlice = now;
       HapticFeedback.selectionClick();
     }
-    final name = now == null ? null : widget.room.memberName(slices[now]);
+    final name = now == null
+        ? null
+        : slotIds[now] == null
+        ? '다시'
+        : widget.room.memberName(slotIds[now]!);
     final ids = slices;
-    final percents = weightPercents(sliceWeights);
+    final percents = slots.percents;
+    final redo = slots.redo;
     return AlertDialog(
       title: const Text('잔돈 추첨'),
       content: SingleChildScrollView(
@@ -2534,14 +2576,24 @@ class _DrawDialogState extends State<DrawDialog>
                     textStyle:
                         Theme.of(context).textTheme.bodyMedium ??
                         const TextStyle(),
-                    names: [for (final id in ids) widget.room.memberName(id)],
-                    weights: sliceWeights,
+                    names: [
+                      for (final id in slotIds)
+                        id == null ? '다시' : widget.room.memberName(id),
+                    ],
+                    weights: slotWeights,
+                    redo: redo > 0 ? slotIds.length - 1 : null,
                     rotation: rotation,
-                    highlight: done ? winner : null,
+                    highlight: done || landedOnRedo ? winner : null,
                   ),
                 ),
               ),
             ),
+            if (redo > 0)
+              Text(
+                '나누고 남은 $redo%는 ‘다시’ 칸이에요. 걸리면 한 번 더 돌려서 모두 똑같이 공정해요.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12, color: toongSub),
+              ),
             const SizedBox(height: 8),
             Container(
               height: 64,
@@ -2566,6 +2618,8 @@ class _DrawDialogState extends State<DrawDialog>
             Text(
               done
                   ? '$name 님이 잔돈 ${money(widget.item.remainder)}을 내요!'
+                  : landedOnRedo
+                  ? '‘다시’에 걸렸어요! 한 번 더 돌려요.'
                   : candidates.isEmpty
                   ? '추첨할 사람을 한 명 이상 골라주세요.'
                   : custom
@@ -2668,6 +2722,7 @@ class _WheelPainter extends CustomPainter {
   _WheelPainter({
     required this.textStyle,
     required this.names,
+    this.redo,
     required this.weights,
     required this.rotation,
     required this.highlight,
@@ -2677,6 +2732,9 @@ class _WheelPainter extends CustomPainter {
   final TextStyle textStyle;
   final List<String> names;
   final List<int> weights;
+
+  /// "다시" 칸의 위치. 없으면 null.
+  final int? redo;
 
   /// 돈 양(바퀴 수). 시계 방향.
   final double rotation;
@@ -2694,7 +2752,9 @@ class _WheelPainter extends CustomPainter {
       var start = -pi / 2 + rotation * 2 * pi;
       for (var i = 0; i < names.length; i++) {
         final sweep = weights[i] / total * 2 * pi;
-        final color = _wheelColors[i % _wheelColors.length];
+        final color = i == redo
+            ? const Color(0xFFF2F2F0)
+            : _wheelColors[i % _wheelColors.length];
         final dim = highlight != null && highlight != i;
         canvas.drawArc(
           rect,
@@ -2796,6 +2856,7 @@ class _WheelPainter extends CustomPainter {
   bool shouldRepaint(_WheelPainter old) =>
       old.rotation != rotation ||
       old.highlight != highlight ||
+      old.redo != redo ||
       old.textStyle != textStyle ||
       old.names.join('|') != names.join('|') ||
       old.weights.join('|') != weights.join('|');
@@ -2824,59 +2885,146 @@ class _RemainderPageState extends State<RemainderPage> {
     room = widget.room;
   }
 
-  Future<void> assign(
-    String expenseId,
-    String itemId,
-    String memberId, {
-    Map<String, int>? odds,
-  }) async {
-    if (!widget.canEdit) return;
+  /// 잔돈 항목을 바꿔 저장한다. 저장했으면 true.
+  Future<bool> update(
+    LineItem Function(Expense expense, LineItem item) change,
+  ) async {
+    if (!widget.canEdit) return false;
     setState(() => busy = true);
     try {
-      final expenses = room.expenses
-          .map(
-            (expense) => expense.id != expenseId
-                ? expense
-                : expense.withItems(
-                    expense.items
-                        .map(
-                          (item) => item.id != itemId
-                              ? item
-                              : item.withRemainder(memberId, odds: odds),
-                        )
-                        .toList(),
-                  ),
-          )
-          .toList();
+      final expenses = [
+        for (final expense in room.expenses)
+          expense.withItems([
+            for (final item in expense.items) change(expense, item),
+          ]),
+      ];
       final saved = await widget.store.saveRoom(
         room.copyWith(expenses: expenses),
       );
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() => room = saved);
+      return true;
     } catch (error) {
       if (mounted) await showFailure(context, error);
+      return false;
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
+  Future<void> assign(
+    String expenseId,
+    String itemId,
+    String memberId, {
+    Map<String, int>? odds,
+    bool drawn = false,
+  }) async {
+    final hadEmperor = room.remainderEmperor != null;
+    final ok = await update(
+      (expense, item) => expense.id == expenseId && item.id == itemId
+          ? item.withRemainder(memberId, odds: odds)
+          : item,
+    );
+    // 추첨 결과 한 사람이 잔돈을 모두 내게 되면 "잔돈의 황제" 연출.
+    final emperor = room.remainderEmperor;
+    if (ok && drawn && !hadEmperor && emperor != null && mounted) {
+      await showFanfare(
+        context,
+        kind: FanfareKind.emperor,
+        title: '잔돈의 황제 탄생!',
+        subtitle:
+            '${room.memberName(emperor)} 님이 잔돈 ${money(totalRemainder)}을 모두 내요',
+      );
+    }
+  }
+
+  int get totalRemainder =>
+      room.remainderItems.fold(0, (sum, r) => sum + r.item.remainder);
+
+  /// 잔돈 골든벨: 연출 → 누가 울렸는지 고르기 → 그 사람이 방의 잔돈을 모두 낸다.
+  Future<void> ringGoldenBell() async {
+    await showFanfare(
+      context,
+      kind: FanfareKind.goldenBell,
+      title: '잔돈의 황제님이\n골든벨을 울렸습니다',
+    );
+    if (!mounted) return;
+    final who = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('누가 골든벨을 울렸나요?'),
+        contentPadding: const EdgeInsets.fromLTRB(0, 12, 0, 8),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              '고른 사람이 잔돈 ${money(totalRemainder)}을 모두 내요. 이미 정한 잔돈도 바뀌어요.',
+              style: const TextStyle(color: toongSub),
+            ),
+          ),
+          for (final m in room.members)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, m.id),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(m.name, style: const TextStyle(fontSize: 16)),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: OutlinedButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('취소'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (who == null || !mounted) return;
+    final ok = await update(
+      (_, item) =>
+          item.remainder > 0 ? item.withRemainder(who, goldenBell: true) : item,
+    );
+    if (ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${room.memberName(who)} 님이 잔돈 ${money(totalRemainder)}을 모두 내요!',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> draw(Expense expense, LineItem item) async {
+    final result = await showDialog<Object?>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => DrawDialog(room: room, item: item),
+    );
+    if (result is DrawResult) {
+      await assign(
+        expense.id,
+        item.id,
+        result.memberId,
+        odds: result.odds,
+        drawn: true,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pending = <({Expense expense, LineItem item})>[];
-    for (final expense in room.expenses) {
-      for (final item in expense.items) {
-        if (item.needsRemainder) pending.add((expense: expense, item: item));
-      }
-    }
+    final items = room.remainderItems;
+    final pending = items.where((r) => r.item.needsRemainder).length;
+    final bell = room.goldenBell;
     return Scaffold(
       appBar: AppBar(title: const Text('남은 잔돈 정하기')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
         children: [
           Text(
-            pending.isEmpty
-                ? '잔돈 지정 완료'
-                : '남은 잔돈 ${money(room.pendingRemainder)}',
+            pending == 0 ? '잔돈 지정 완료' : '남은 잔돈 ${money(room.pendingRemainder)}',
             style: Theme.of(context).textTheme.headlineSmall
                 ?.copyWith(fontWeight: FontWeight.bold),
           ),
@@ -2884,83 +3032,29 @@ class _RemainderPageState extends State<RemainderPage> {
           Text(
             widget.canEdit
                 ? '각 항목의 잔돈을 부담할 사람을 추첨하거나 직접 골라주세요. '
-                      '정한 결과는 참여자 모두에게 똑같이 보여요.'
+                      '정한 뒤에도 다시 정할 수 있고, 결과는 참여자 모두에게 똑같이 보여요.'
                 : '방장이 잔돈 부담자를 정하면 정산 결과를 볼 수 있어요.',
           ),
-          const SizedBox(height: 20),
-          for (final entry in pending)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      entry.expense.title,
-                      style: const TextStyle(color: toongSub),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${entry.item.name} · ${money(entry.item.remainder)}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 17,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    if (widget.canEdit) ...[
-                      OutlinedButton.icon(
-                        onPressed: busy
-                            ? null
-                            : () async {
-                                final result = await showDialog<Object?>(
-                                  context: context,
-                                  barrierDismissible: false,
-                                  builder: (_) =>
-                                      DrawDialog(room: room, item: entry.item),
-                                );
-                                if (result is DrawResult) {
-                                  await assign(
-                                    entry.expense.id,
-                                    entry.item.id,
-                                    result.memberId,
-                                    odds: result.odds,
-                                  );
-                                }
-                              },
-                        icon: const Icon(Icons.casino_outlined),
-                        label: const Text('추첨으로 정하기'),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        '또는 직접 고르기',
-                        style: TextStyle(fontSize: 13, color: toongSub),
-                      ),
-                      const SizedBox(height: 4),
-                    ],
-                    if (widget.canEdit)
-                      Wrap(
-                        spacing: 8,
-                        children: entry.item.memberIds
-                            .map(
-                              (id) => ActionChip(
-                                label: Text(room.memberName(id)),
-                                onPressed: busy
-                                    ? null
-                                    : () => assign(
-                                        entry.expense.id,
-                                        entry.item.id,
-                                        id,
-                                      ),
-                              ),
-                            )
-                            .toList(),
-                      ),
-                  ],
-                ),
-              ),
+          const SizedBox(height: 16),
+          if (items.isNotEmpty && (widget.canEdit || bell != null))
+            _GoldenBellCard(
+              room: room,
+              total: totalRemainder,
+              onRing: widget.canEdit && !busy ? ringGoldenBell : null,
             ),
-          if (pending.isEmpty)
+          const SizedBox(height: 8),
+          for (final entry in items)
+            _RemainderItemCard(
+              room: room,
+              expense: entry.expense,
+              item: entry.item,
+              canEdit: widget.canEdit,
+              busy: busy,
+              onDraw: () => draw(entry.expense, entry.item),
+              onPick: (id) => assign(entry.expense.id, entry.item.id, id),
+            ),
+          const SizedBox(height: 8),
+          if (pending == 0)
             FilledButton(
               onPressed: () => Navigator.pushReplacement(
                 context,
@@ -2971,7 +3065,7 @@ class _RemainderPageState extends State<RemainderPage> {
               ),
               child: const Text('최종 정산 보기'),
             ),
-          if (!widget.canEdit && pending.isNotEmpty)
+          if (!widget.canEdit && pending > 0)
             OutlinedButton(
               onPressed: () async {
                 final fresh = await widget.store.getRoom(room.id);
@@ -2980,6 +3074,174 @@ class _RemainderPageState extends State<RemainderPage> {
               child: const Text('새로고침'),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// 맨 위 골든벨 카드. 울렸으면 누가 얼마를 내는지 보여준다.
+class _GoldenBellCard extends StatelessWidget {
+  const _GoldenBellCard({
+    required this.room,
+    required this.total,
+    required this.onRing,
+  });
+  final Room room;
+  final int total;
+  final VoidCallback? onRing;
+
+  @override
+  Widget build(BuildContext context) {
+    final bell = room.goldenBell;
+    final all = bell != null && bell.total == total;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8E1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: fanfareGold, width: 1.5),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.notifications_active, color: fanfareGold, size: 30),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '잔돈 골든벨',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+                Text(
+                  bell == null
+                      ? '한 사람이 잔돈 ${money(total)}을 모두 내요.'
+                      : '${room.memberName(bell.memberId)} 님이 울렸어요 · '
+                            '${all ? '잔돈 ${money(bell.total)} 모두' : '잔돈 ${money(bell.total)}'}',
+                  style: const TextStyle(fontSize: 13, color: toongSub),
+                ),
+              ],
+            ),
+          ),
+          if (onRing != null)
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: fanfareGold,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              onPressed: onRing,
+              child: Text(bell == null ? '울리기' : '다시 울리기'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 잔돈 항목 하나. 정해진 항목은 색을 바꿔 남겨 두고, 다시 추첨하거나 바꿀 수 있다.
+class _RemainderItemCard extends StatelessWidget {
+  const _RemainderItemCard({
+    required this.room,
+    required this.expense,
+    required this.item,
+    required this.canEdit,
+    required this.busy,
+    required this.onDraw,
+    required this.onPick,
+  });
+  final Room room;
+  final Expense expense;
+  final LineItem item;
+  final bool canEdit;
+  final bool busy;
+  final VoidCallback onDraw;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final who = item.remainderMemberId;
+    final done = who != null;
+    final bell = done && item.remainderGoldenBell;
+    final color = bell
+        ? const Color(0xFFFFF8E1)
+        : done
+        ? const Color(0xFFEAF5EC)
+        : null;
+    return Card(
+      color: color,
+      shape: done
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                color: bell ? fanfareGold : const Color(0xFF7DBE8A),
+              ),
+            )
+          : null,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(expense.title, style: const TextStyle(color: toongSub)),
+            const SizedBox(height: 4),
+            Text(
+              '${item.name} · ${money(item.remainder)}',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+            ),
+            if (done) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Icon(
+                    bell ? Icons.notifications_active : Icons.check_circle,
+                    size: 18,
+                    color: bell ? fanfareGold : const Color(0xFF2E8B47),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '${room.memberName(who)} 님이 ${money(item.remainder)} 부담'
+                      '${bell ? ' · 골든벨' : ''}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+              if (item.remainderOdds != null)
+                Text(
+                  '확률 직접 정한 추첨 · ${oddsLabel(room, item.remainderOdds!)}',
+                  style: const TextStyle(fontSize: 12.5, color: toongDanger),
+                ),
+            ],
+            const SizedBox(height: 10),
+            if (canEdit) ...[
+              OutlinedButton.icon(
+                onPressed: busy ? null : onDraw,
+                icon: const Icon(Icons.casino_outlined),
+                label: Text(done ? '다시 추첨' : '추첨으로 정하기'),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                done ? '또는 직접 바꾸기' : '또는 직접 고르기',
+                style: const TextStyle(fontSize: 13, color: toongSub),
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final id in item.memberIds)
+                    ChoiceChip(
+                      label: Text(room.memberName(id)),
+                      selected: who == id,
+                      onSelected: busy || who == id ? null : (_) => onPick(id),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -3259,8 +3521,16 @@ class _RemainderSummary extends StatelessWidget {
           if (item.remainder > 0 && item.remainderMemberId != null) item,
     ];
     if (items.isEmpty) return const SizedBox.shrink();
+    final bell = room.goldenBell;
     return ExpansionTile(
-      title: const Text('잔돈 부담'),
+      title: Text(
+        bell == null
+            ? '잔돈 부담'
+            : '잔돈 골든벨 · ${room.memberName(bell.memberId)} 님 ${money(bell.total)}',
+      ),
+      leading: bell == null
+          ? null
+          : const Icon(Icons.notifications_active, color: fanfareGold),
       // 확률을 직접 정한 추첨이 있으면 처음부터 펼쳐 둔다.
       initiallyExpanded: items.any((i) => i.remainderOdds != null),
       children: [
@@ -3268,7 +3538,8 @@ class _RemainderSummary extends StatelessWidget {
           ListTile(
             title: Text(
               '${item.name} 잔돈 ${money(item.remainder)} · '
-              '${room.memberName(item.remainderMemberId!)} 부담',
+              '${room.memberName(item.remainderMemberId!)} 부담'
+              '${item.remainderGoldenBell ? ' (골든벨)' : ''}',
             ),
             subtitle: item.remainderOdds == null
                 ? null

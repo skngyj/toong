@@ -197,8 +197,10 @@ List<LedgerEntry> entriesFromRoom(Room room, String memberId) {
   for (final expense in room.expenses) {
     var mine = 0;
     for (final item in expense.items) {
-      if (!item.memberIds.contains(memberId)) continue;
-      mine += item.amount ~/ item.memberIds.length;
+      if (item.memberIds.contains(memberId)) {
+        mine += item.amount ~/ item.memberIds.length;
+      }
+      // 골든벨이면 먹지 않은 메뉴의 잔돈도 낸다.
       if (item.remainderMemberId == memberId) mine += item.remainder;
     }
     if (mine <= 0) continue;

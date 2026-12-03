@@ -41,8 +41,9 @@ Settlement calculateSettlement(Room room) {
         owed[id] = owed[id]! + each;
       }
       if (item.remainder != 0) {
+        // 잔돈은 방 참여자 누구나 낼 수 있다(골든벨: 먹지 않은 메뉴의 잔돈도 낸다).
         if (item.remainderMemberId == null ||
-            !item.memberIds.contains(item.remainderMemberId)) {
+            !ids.contains(item.remainderMemberId)) {
           throw StateError('남은 잔돈의 부담자를 선택해주세요.');
         }
         final id = item.remainderMemberId!;

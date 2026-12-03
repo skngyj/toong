@@ -226,7 +226,7 @@ void main() {
     await tester.tap(find.text('토스'));
     await tester.pumpAndSettle();
     expect(copied, ['15000', '카카오뱅크 3333011234567']);
-    expect(opened, ['com.viva.republica.toss']);
+    expect(opened, ['viva.republica.toss']);
 
     // 은행 앱에서 돌아오면 송금 완료로 표시할지 묻는다.
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);

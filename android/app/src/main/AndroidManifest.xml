@@ -72,7 +72,7 @@
             <data android:mimeType="text/plain"/>
         </intent>
         <!-- 송금할 때 여는 은행·송금 앱(lib/domain/bank.dart의 bankApps와 같게 유지). -->
-        <package android:name="com.viva.republica.toss"/>
+        <package android:name="viva.republica.toss"/>
         <package android:name="com.kakaobank.channel"/>
         <package android:name="com.kbankwith.smartbank"/>
         <package android:name="com.kbstar.kbbank"/>
