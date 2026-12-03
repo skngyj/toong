@@ -36,6 +36,8 @@ Subscription netflix({
   Map<String, int>? shares,
   BankAccount? account,
   DateTime? created,
+  DateTime? hyunwooJoined,
+  String? jisuUntil,
 }) => Subscription(
   id: 's1',
   name: '넷플릭스',
@@ -43,10 +45,10 @@ Subscription netflix({
   day: 31,
   hour: 21,
   minute: 0,
-  members: const [
-    SubscriptionMember(id: 'm1', name: '민수'),
-    SubscriptionMember(id: 'm2', name: '지수'),
-    SubscriptionMember(id: 'm3', name: '현우'),
+  members: [
+    const SubscriptionMember(id: 'm1', name: '민수'),
+    SubscriptionMember(id: 'm2', name: '지수', until: jisuUntil),
+    SubscriptionMember(id: 'm3', name: '현우', joinedAt: hyunwooJoined),
   ],
   payerId: payer,
   meId: me,
@@ -86,8 +88,14 @@ void main() {
     });
 
     test('알림과 요청 글', () {
-      expect(billingMessage(netflix()).body, '지수·현우 님에게 각 5,666원 받을 차례예요.');
-      expect(billingMessage(netflix(me: 'm2')).body, '5,666원을 민수 님에게 보낼 날이에요.');
+      expect(
+        billingMessage(netflix(), DateTime(2026, 11, 30)).body,
+        '지수·현우 님에게 각 5,666원 받을 차례예요.',
+      );
+      expect(
+        billingMessage(netflix(me: 'm2'), DateTime(2026, 11, 30)).body,
+        '5,666원을 민수 님에게 보낼 날이에요.',
+      );
       expect(reminderMessage(netflix()).title, '내일은 넷플릭스 결제일이에요');
       final s = netflix(
         account: const BankAccount(
@@ -99,13 +107,139 @@ void main() {
       expect(
         requestText(s, DateTime(2026, 11)),
         '[퉁] 11월 넷플릭스 17,000원 정산\n'
-        '- 지수 5,666원 (보냄)\n'
-        '- 현우 5,666원\n'
+        '- 지수 5,666원 (30일, 보냄)\n'
+        '- 현우 5,666원 (30일)\n'
         '민수 님에게 보내주세요.\n'
         '카카오뱅크 3333-01-1234567 김민수',
       );
       expect(Subscription.fromJson(s.toJson()).paidIn('2026-11'), {'m1', 'm2'});
     });
+  });
+
+  group('합류한 날과 마지막 달', () {
+    // 현우는 11월 3일에 합류, 지수는 12월까지만 함께 쓴다.
+    Subscription mixed({String me = 'm1'}) => netflix(
+      me: me,
+      hyunwooJoined: DateTime(2026, 11, 3),
+      jisuUntil: '2026-12',
+    );
+
+    test('그 달 함께 쓰는 사람끼리 나누고, 사람마다 받을 날이 다르다', () {
+      final s = mixed();
+      expect(s.shareIn(2026, 10), {'m1': 8500, 'm2': 8500, 'm3': 0});
+      expect(s.duesIn(2026, 10).map((d) => (d.member.name, d.date, d.amount)), [
+        ('지수', DateTime(2026, 10, 31), 8500),
+      ]);
+      // 11월: 현우는 합류한 3일에 첫 달 몫을 다 내고, 지수는 결제일에 낸다.
+      expect(s.duesIn(2026, 11).map((d) => (d.member.name, d.date, d.amount)), [
+        ('현우', DateTime(2026, 11, 3), 5666),
+        ('지수', DateTime(2026, 11, 30), 5666),
+      ]);
+      expect(s.duesIn(2026, 12).first.date, DateTime(2026, 12, 3));
+      // 지수가 빠진 1월부터는 둘이 나눈다.
+      expect(s.shareIn(2027, 1), {'m1': 8500, 'm2': 0, 'm3': 8500});
+      expect(s.duesIn(2027, 1).map((d) => d.member.name), ['현우']);
+      final back = Subscription.fromJson(s.toJson());
+      expect(back.members[2].joinedAt, DateTime(2026, 11, 3));
+      expect(back.members[1].until, '2026-12');
+      expect(back.members[0].joinedAt, isNull);
+    });
+
+    test('날짜가 지났는데 받지 못한 돈을 모은다', () {
+      final s = mixed().markPaid('2026-09', 'm2', true);
+      expect(
+        s.overdue(DateTime(2026, 11, 10)).map((d) => (d.member.name, d.date)),
+        [('지수', DateTime(2026, 10, 31)), ('현우', DateTime(2026, 11, 3))],
+      );
+    });
+
+    test('받을 날마다 알리고, 다음 날까지 받지 못했으면 한 번 더 알린다', () {
+      var s = mixed();
+      List<(DateTime, String)> alerts() => [
+        for (final a in subscriptionAlerts(
+          s,
+          DateTime(2026, 11, 10, 22),
+          months: 1,
+        ))
+          (a.at, a.body),
+      ];
+      expect(alerts(), [
+        (DateTime(2026, 11, 30, 21), '지수 님에게 5,666원 받을 차례예요.'),
+        (
+          DateTime(2026, 12, 1, 21),
+          '지수 님 5,666원을 어제 받기로 했어요. 받았으면 앱에서 받음으로 표시해주세요.',
+        ),
+        (DateTime(2026, 12, 3, 21), '현우 님에게 5,666원 받을 차례예요.'),
+        (
+          DateTime(2026, 12, 4, 21),
+          '현우 님 5,666원을 어제 받기로 했어요. 받았으면 앱에서 받음으로 표시해주세요.',
+        ),
+        (DateTime(2026, 12, 31, 21), '지수 님에게 5,666원 받을 차례예요.'),
+        (
+          DateTime(2027, 1, 1, 21),
+          '지수 님 5,666원을 어제 받기로 했어요. 받았으면 앱에서 받음으로 표시해주세요.',
+        ),
+      ]);
+      // 현우가 12월 몫을 미리 보내면 다음 날 알림이 빠진다.
+      s = s.markPaid('2026-12', 'm3', true);
+      expect(
+        alerts().map((a) => a.$1),
+        isNot(contains(DateTime(2026, 12, 4, 21))),
+      );
+      // 나눠 내는 현우는 매달 자기가 보낼 날(3일)에만 알림을 받는다.
+      s = mixed(me: 'm3');
+      expect(alerts().map((a) => a.$1), [DateTime(2026, 12, 3, 21)]);
+      expect(alerts().single.$2, '5,666원을 민수 님에게 보낼 날이에요.');
+    });
+
+    test('중간에 합류한 사람의 가계부는 합류한 날부터 매달 그 날에 적는다', () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = SubscriptionStore();
+      await store.save(mixed(me: 'm3'));
+      expect(await store.importToLedger(now: DateTime(2026, 12, 5)), 2);
+      expect(
+        (await LedgerStore().list()).map((e) => (e.date, e.amount)),
+        unorderedEquals([
+          (DateTime(2026, 11, 3), 5666),
+          (DateTime(2026, 12, 3), 5666),
+        ]),
+      );
+    });
+  });
+
+  testWidgets('결제하는 사람은 받을 날·지난 날·못 받은 돈을 한눈에 본다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(900, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final original = reminders;
+    reminders = FakeReminders();
+    addTearDown(() => reminders = original);
+    await SubscriptionStore().save(
+      netflix(hyunwooJoined: DateTime(2026, 11, 3))
+          .markPaid('2026-09', 'm2', true),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SubscriptionDetailPage(id: 's1', now: DateTime(2026, 11, 10, 9)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('11월 받을 돈'), findsOneWidget);
+    expect(find.text('2명 중 0명 받음 · 남은 금액 11,332원'), findsOneWidget);
+    expect(find.text('3일 · 5,666원 · 7일 지남'), findsOneWidget);
+    expect(find.text('30일 · 5,666원 · D-20'), findsOneWidget);
+    expect(find.text('지난달까지 못 받은 돈'), findsOneWidget);
+    expect(find.text('10월 31일 · 8,500원 · 10일 지남'), findsOneWidget);
+
+    // 지난달 몫을 받음으로 표시하면 목록에서 빠진다.
+    await tester.tap(find.text('10월 31일 · 8,500원 · 10일 지남'));
+    await tester.pumpAndSettle();
+    expect(find.text('지난달까지 못 받은 돈'), findsNothing);
+    expect(
+      (await SubscriptionStore().get('s1'))!.paidIn('2026-10'),
+      contains('m2'),
+    );
   });
 
   test('지난 결제일마다 내 몫을 가계부에 한 번씩 넣는다', () async {
@@ -182,10 +316,13 @@ void main() {
     expect(find.text('지수'), findsOneWidget);
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pumpAndSettle();
-    expect(find.text('7,450원 · 보냄'), findsOneWidget);
+    expect(find.textContaining('7,450원 · 받음'), findsOneWidget);
+    expect(find.textContaining('1명 중 1명 받음'), findsOneWidget);
+    // 받음으로 표시하면 알림을 다시 예약한다.
+    expect(fake.scheduled, [sub.id, sub.id]);
     await tester.tap(find.text('요청 글 복사'));
     await tester.pumpAndSettle();
-    expect(copied.single, contains('- 지수 7,450원 (보냄)'));
+    expect(copied.single, matches(RegExp(r'- 지수 7,450원 \(\d+일, 보냄\)')));
     await tester.tap(find.text('알림 미리 보기'));
     await tester.pumpAndSettle();
     expect(fake.shown, [sub.id]);
@@ -260,5 +397,35 @@ void main() {
     await tester.tap(find.text('5,666원 송금하기'));
     await tester.pumpAndSettle();
     expect(find.text('민수 님에게 5,666원 보내기'), findsOneWidget);
+  });
+
+  testWidgets('함께 쓰는 마지막 달을 정하면 저장된다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(900, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final original = reminders;
+    reminders = FakeReminders();
+    addTearDown(() => reminders = original);
+    await tester.pumpWidget(const MaterialApp(home: SubscriptionEditPage()));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '구독 이름'), '멜론');
+    await tester.enterText(
+      find.widgetWithText(TextField, '한 달 금액 (원)'),
+      '10000',
+    );
+    await tester.enterText(find.widgetWithText(TextField, '이름 2'), '지수');
+    final now = DateTime.now();
+    expect(find.textContaining('처음부터 · 매달 ${now.day}일'), findsOneWidget);
+    await tester.tap(find.byTooltip('이름 2 마지막 달'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('${now.month}월까지'));
+    await tester.pumpAndSettle();
+    expect(find.text('${now.month}월까지'), findsOneWidget);
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    final saved = (await SubscriptionStore().list()).single;
+    expect(saved.members[1].until, monthKey(now));
+    expect(saved.members[1].joinedAt, isNull);
   });
 }

@@ -59,9 +59,9 @@ class SubscriptionStore {
   Future<void> remove(String id) async =>
       _write((await list()).where((s) => s.id != id).toList());
 
-  /// 지난 결제일마다 내 몫을 가계부에 '구독'으로 넣는다. 달마다 한 번만 넣으므로 사용자가
-  /// 지운 기록은 다시 생기지 않는다. 등록한 날 이전의 결제일은 넣지 않는다.
-  /// 새로 넣은 줄 수를 돌려준다.
+  /// 지난 결제일(나눠 내는 사람은 내가 보낼 날)마다 그 달 내 몫을 가계부에 '구독'으로 넣는다.
+  /// 달마다 한 번만 넣으므로 사용자가 지운 기록은 다시 생기지 않는다. 등록한 날(중간에
+  /// 합류했으면 합류한 날) 이전과 빠진 뒤의 달은 넣지 않는다. 새로 넣은 줄 수를 돌려준다.
   Future<int> importToLedger({DateTime? now, LedgerStore? ledger}) async {
     final today = now ?? DateTime.now();
     final store = ledger ?? LedgerStore();
@@ -70,21 +70,30 @@ class SubscriptionStore {
     var changed = false;
     for (var i = 0; i < items.length; i++) {
       final sub = items[i];
-      if (sub.myShare <= 0) continue;
+      final me = sub.members.where((m) => m.id == sub.meId).firstOrNull;
+      if (me == null) continue;
       final months = [...sub.ledgerMonths];
-      for (final date in billingsBetween(sub, sub.createdAt, today)) {
-        final month = monthKey(date);
-        if (months.contains(month)) continue;
+      final start = sub.startOf(me);
+      for (
+        var month = DateTime(start.year, start.month);
+        !month.isAfter(today);
+        month = DateTime(month.year, month.month + 1)
+      ) {
+        final date = sub.dueDate(me, month.year, month.month);
+        final share = sub.shareIn(month.year, month.month)[me.id] ?? 0;
+        final key = monthKey(month);
+        if (date == null || date.isAfter(today) || share <= 0) continue;
+        if (months.contains(key)) continue;
         await store.put(
           LedgerEntry(
             id: newId(),
             date: date,
             title: sub.name,
-            amount: sub.myShare,
+            amount: share,
             category: '구독',
           ),
         );
-        months.add(month);
+        months.add(key);
         added++;
       }
       if (months.length != sub.ledgerMonths.length) {

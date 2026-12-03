@@ -7,7 +7,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'domain/subscription.dart';
 
-/// 앞으로 몇 달 치 결제일 알림을 미리 예약할지. 앱을 열 때마다 다시 채운다.
+/// 앞으로 몇 달 치 결제일·받을 날 알림을 미리 예약할지. 앱을 열 때마다 다시 채운다.
 const reminderMonths = 12;
 
 /// 정기 구독 결제일 알림. 위젯 테스트에서 바꿔 끼울 수 있게 변수로 둔다.
@@ -29,11 +29,12 @@ abstract class Reminders {
   Future<void> showNow(Subscription sub);
 }
 
-/// 알림 id: 구독마다 [Subscription.notifyBase] × 100부터, 결제일은 +0~11, 전날은 +50~61.
-int billingNotificationId(Subscription s, int index) =>
+/// 구독 하나에 미리 예약하는 알림 수의 상한. 사람마다 받는 날이 달라 한 달에 여러 번 울릴 수 있다.
+const maxAlertsPerSubscription = 99;
+
+/// 알림 id: 구독마다 [Subscription.notifyBase] × 100부터 +0~98. +99는 미리 보기.
+int alertNotificationId(Subscription s, int index) =>
     s.notifyBase * 100 + index;
-int beforeNotificationId(Subscription s, int index) =>
-    s.notifyBase * 100 + 50 + index;
 
 class PluginReminders implements Reminders {
   final _plugin = FlutterLocalNotificationsPlugin();
@@ -110,40 +111,29 @@ class PluginReminders implements Reminders {
     await _init();
     await cancel(sub);
     final from = now ?? DateTime.now();
-    final dates = upcomingBillings(sub, from, reminderMonths);
-    final billing = billingMessage(sub);
-    final before = reminderMessage(sub);
-    for (final (i, at) in dates.indexed) {
+    final alerts = subscriptionAlerts(
+      sub,
+      from,
+      months: reminderMonths,
+    ).take(maxAlertsPerSubscription);
+    for (final (i, alert) in alerts.indexed) {
       await _plugin.zonedSchedule(
-        id: billingNotificationId(sub, i),
-        title: billing.title,
-        body: billing.body,
-        scheduledDate: tz.TZDateTime.from(at, tz.local),
+        id: alertNotificationId(sub, i),
+        title: alert.title,
+        body: alert.body,
+        scheduledDate: tz.TZDateTime.from(alert.at, tz.local),
         notificationDetails: _details,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         payload: sub.id,
       );
-      final dayBefore = at.subtract(const Duration(days: 1));
-      if (sub.remindBefore && dayBefore.isAfter(from)) {
-        await _plugin.zonedSchedule(
-          id: beforeNotificationId(sub, i),
-          title: before.title,
-          body: before.body,
-          scheduledDate: tz.TZDateTime.from(dayBefore, tz.local),
-          notificationDetails: _details,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          payload: sub.id,
-        );
-      }
     }
   }
 
   @override
   Future<void> cancel(Subscription sub) async {
     await _init();
-    for (var i = 0; i < reminderMonths; i++) {
-      await _plugin.cancel(id: billingNotificationId(sub, i));
-      await _plugin.cancel(id: beforeNotificationId(sub, i));
+    for (var i = 0; i < maxAlertsPerSubscription; i++) {
+      await _plugin.cancel(id: alertNotificationId(sub, i));
     }
   }
 

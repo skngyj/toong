@@ -76,7 +76,10 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
                   ),
                   subtitle: Text(
                     '매달 ${s.day}일 · ${_won(s.amount)} · ${s.members.length}명\n'
-                    '${s.iAmPayer ? '내가 결제 · 이번 달 ${s.senders.where((m) => s.paidIn(monthKey(now)).contains(m.id)).length}/${s.senders.length}명 보냄' : '내 몫 ${_won(s.myShare)} → ${s.memberName(s.payerId)}'}',
+                    '${s.iAmPayer ? _payerSummary(s, now) : '내 몫 ${_won(s.shareIn(now.year, now.month)[s.meId] ?? 0)} → ${s.memberName(s.payerId)}'}',
+                    style: s.iAmPayer && s.overdue(now).isNotEmpty
+                        ? const TextStyle(color: toongDanger)
+                        : null,
                   ),
                   isThreeLine: true,
                   trailing: const Icon(Icons.chevron_right),
@@ -96,6 +99,24 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
   );
 }
 
+String _payerSummary(Subscription s, DateTime now) {
+  final dues = s.duesIn(now.year, now.month);
+  final paid = s.paidIn(monthKey(now));
+  final late = s.overdue(now).length;
+  return '내가 결제 · 이번 달 ${dues.where((d) => paid.contains(d.member.id)).length}'
+      '/${dues.length}명 받음${late > 0 ? ' · 못 받은 돈 $late건' : ''}';
+}
+
+/// "3월 3일", 올해가 아니면 "2027년 3월 3일".
+String _dateLabel(DateTime d, DateTime now) =>
+    '${d.year == now.year ? '' : '${d.year}년 '}${d.month}월 ${d.day}일';
+
+/// "5월", 올해가 아니면 "2027년 5월".
+String _monthLabel(String key, DateTime now) {
+  final [y, m] = key.split('-').map(int.parse).toList();
+  return '${y == now.year ? '' : '$y년 '}$m월';
+}
+
 /// 구독 등록·수정.
 class SubscriptionEditPage extends StatefulWidget {
   const SubscriptionEditPage({super.key, this.initial});
@@ -105,12 +126,18 @@ class SubscriptionEditPage extends StatefulWidget {
 }
 
 class _MemberDraft {
-  _MemberDraft(this.id, String name, int? share)
+  _MemberDraft(this.id, String name, int? share, {this.joinedAt, this.until})
     : name = TextEditingController(text: name),
       share = TextEditingController(text: share == null ? '' : '$share');
   final String id;
   final TextEditingController name;
   final TextEditingController share;
+
+  /// 합류한 날. null이면 처음부터.
+  DateTime? joinedAt;
+
+  /// 마지막으로 내는 달. null이면 계속.
+  String? until;
   void dispose() {
     name.dispose();
     share.dispose();
@@ -132,12 +159,121 @@ class _SubscriptionEditPageState extends State<SubscriptionEditPage> {
       ? [_MemberDraft(newId(), '나', null), _MemberDraft(newId(), '', null)]
       : [
           for (final m in s!.members)
-            _MemberDraft(m.id, m.name, s!.shares?[m.id]),
+            _MemberDraft(
+              m.id,
+              m.name,
+              s!.shares?[m.id],
+              joinedAt: m.joinedAt,
+              until: m.until,
+            ),
         ];
   late String meId = s?.meId ?? members.first.id;
   late String payerId = s?.payerId ?? members.first.id;
   late final account = AccountController(s?.payerAccount);
+  late final DateTime created = s?.createdAt ?? DateTime.now();
   bool busy = false;
+
+  /// 이미 있는 구독에 사람을 더하면 오늘 합류한 것으로 시작한다.
+  _MemberDraft newMember() {
+    final now = DateTime.now();
+    return _MemberDraft(
+      newId(),
+      '',
+      null,
+      joinedAt: s == null ? null : DateTime(now.year, now.month, now.day),
+    );
+  }
+
+  Future<void> pickJoin(_MemberDraft m) async {
+    final now = DateTime.now();
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.all_inclusive),
+              title: const Text('처음부터 함께'),
+              subtitle: Text('매달 $day일(결제일)에 받아요.'),
+              onTap: () => Navigator.pop(context, 'start'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.event),
+              title: const Text('합류한 날 고르기'),
+              subtitle: const Text('그날 첫 달 몫을 받고, 매달 같은 날 받아요.'),
+              onTap: () => Navigator.pop(context, 'pick'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'start') return setState(() => m.joinedAt = null);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: m.joinedAt ?? DateTime(now.year, now.month, now.day),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year + 2, 12, 31),
+      helpText: '합류한 날',
+    );
+    if (picked != null && mounted) {
+      setState(
+        () => m.joinedAt = DateTime(picked.year, picked.month, picked.day),
+      );
+    }
+  }
+
+  Future<void> pickUntil(_MemberDraft m) async {
+    final now = DateTime.now();
+    final from = m.joinedAt ?? created;
+    final first = DateTime(from.year, from.month);
+    final latest = DateTime(now.year, now.month + 24);
+    final months = [
+      for (var d = first; !d.isAfter(latest); d = DateTime(d.year, d.month + 1))
+        monthKey(d),
+    ];
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  '몇 월까지 함께 쓰나요? 고른 달까지 내고, 다음 달부터 빠져요.',
+                  style: TextStyle(color: toongSub),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.all_inclusive),
+                title: const Text('계속 함께'),
+                selected: m.until == null,
+                onTap: () => Navigator.pop(context, ''),
+              ),
+              for (final key in months)
+                ListTile(
+                  title: Text('${_monthLabel(key, now)}까지'),
+                  selected: m.until == key,
+                  onTap: () => Navigator.pop(context, key),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => m.until = picked.isEmpty ? null : picked);
+    }
+  }
 
   @override
   void initState() {
@@ -184,6 +320,13 @@ class _SubscriptionEditPageState extends State<SubscriptionEditPage> {
       problem = '이름을 1~12자로 입력해주세요.';
     } else if (names.toSet().length != names.length) {
       problem = '같은 이름이 있어요.';
+    } else if (members.any(
+      (m) =>
+          m.id != payerId &&
+          m.until != null &&
+          m.until!.compareTo(monthKey(m.joinedAt ?? created)) < 0,
+    )) {
+      problem = '함께 쓰는 마지막 달이 합류한 달보다 빨라요.';
     } else if (custom) {
       shares = {
         for (final m in members) m.id: int.tryParse(m.share.text.trim()) ?? -1,
@@ -229,11 +372,16 @@ class _SubscriptionEditPageState extends State<SubscriptionEditPage> {
       minute: minute,
       members: [
         for (final (i, m) in members.indexed)
-          SubscriptionMember(id: m.id, name: names[i]),
+          SubscriptionMember(
+            id: m.id,
+            name: names[i],
+            joinedAt: m.id == payerId ? null : m.joinedAt,
+            until: m.id == payerId ? null : m.until,
+          ),
       ],
       payerId: payerId,
       meId: meId,
-      createdAt: s?.createdAt ?? DateTime.now(),
+      createdAt: created,
       shares: shares,
       remindBefore: remindBefore,
       payerAccount: payerAccount,
@@ -352,15 +500,15 @@ class _SubscriptionEditPageState extends State<SubscriptionEditPage> {
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
           ),
           const Text(
-            '결제하는 사람을 고르고, 나는 ‘나’ 표시를 눌러 정해요.',
+            '결제하는 사람을 고르고, 나는 ‘나’ 표시를 눌러 정해요. 중간에 들어오거나 '
+            '빠지는 사람은 합류한 날과 마지막 달을 정해요.',
             style: TextStyle(fontSize: 12.5, color: toongSub),
           ),
           const SizedBox(height: 8),
           for (final (i, m) in members.indexed) _memberRow(i, m),
           if (members.length < 20)
             TextButton.icon(
-              onPressed: () =>
-                  setState(() => members.add(_MemberDraft(newId(), '', null))),
+              onPressed: () => setState(() => members.add(newMember())),
               icon: const Icon(Icons.person_add_alt_1),
               label: const Text('사람 추가'),
             ),
@@ -400,63 +548,103 @@ class _SubscriptionEditPageState extends State<SubscriptionEditPage> {
     final each = members.isEmpty ? 0 : total ~/ members.length;
     final left = total - each * members.length;
     final equalShare = each + (m.id == payerId ? left : 0);
+    final now = DateTime.now();
+    final payer = m.id == payerId;
+    final line = Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: m.name,
+            decoration: InputDecoration(
+              labelText: '이름 ${index + 1}',
+              isDense: true,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        if (custom)
+          SizedBox(
+            width: 92,
+            child: TextField(
+              controller: m.share,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: '금액', isDense: true),
+            ),
+          )
+        else
+          SizedBox(
+            width: 72,
+            child: Text(
+              _won(equalShare),
+              textAlign: TextAlign.right,
+              style: const TextStyle(color: toongSub, fontSize: 13),
+            ),
+          ),
+        ChoiceChip(
+          label: const Text('결제'),
+          selected: payerId == m.id,
+          onSelected: (_) => setState(() => payerId = m.id),
+          visualDensity: VisualDensity.compact,
+        ),
+        ChoiceChip(
+          label: const Text('나'),
+          selected: meId == m.id,
+          onSelected: (_) => setState(() => meId = m.id),
+          visualDensity: VisualDensity.compact,
+        ),
+        IconButton(
+          tooltip: '이름 ${index + 1} 빼기',
+          onPressed: members.length <= 2 || m.id == meId || m.id == payerId
+              ? null
+              : () => setState(() {
+                  members.removeAt(index);
+                  m.dispose();
+                }),
+          icon: const Icon(Icons.close, size: 18),
+        ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: TextField(
-              controller: m.name,
-              decoration: InputDecoration(
-                labelText: '이름 ${index + 1}',
-                isDense: true,
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          if (custom)
-            SizedBox(
-              width: 92,
-              child: TextField(
-                controller: m.share,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: '금액',
-                  isDense: true,
-                ),
-              ),
-            )
-          else
-            SizedBox(
-              width: 72,
-              child: Text(
-                _won(equalShare),
-                textAlign: TextAlign.right,
-                style: const TextStyle(color: toongSub, fontSize: 13),
-              ),
-            ),
-          ChoiceChip(
-            label: const Text('결제'),
-            selected: payerId == m.id,
-            onSelected: (_) => setState(() => payerId = m.id),
-            visualDensity: VisualDensity.compact,
-          ),
-          ChoiceChip(
-            label: const Text('나'),
-            selected: meId == m.id,
-            onSelected: (_) => setState(() => meId = m.id),
-            visualDensity: VisualDensity.compact,
-          ),
-          IconButton(
-            tooltip: '이름 ${index + 1} 빼기',
-            onPressed: members.length <= 2 || m.id == meId || m.id == payerId
-                ? null
-                : () => setState(() {
-                    members.removeAt(index);
-                    m.dispose();
-                  }),
-            icon: const Icon(Icons.close, size: 18),
+          line,
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: payer
+                ? const Text(
+                    '결제하는 사람 · 결제일에 내요',
+                    style: TextStyle(fontSize: 12.5, color: toongSub),
+                  )
+                : Wrap(
+                    spacing: 6,
+                    children: [
+                      ActionChip(
+                        avatar: const Icon(Icons.login, size: 16),
+                        label: Text(
+                          m.joinedAt == null
+                              ? '처음부터 · 매달 $day일'
+                              : '${_dateLabel(m.joinedAt!, now)} 합류 · 매달 ${m.joinedAt!.day}일',
+                        ),
+                        tooltip: '이름 ${index + 1} 합류한 날',
+                        onPressed: () => pickJoin(m),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      ActionChip(
+                        avatar: const Icon(Icons.logout, size: 16),
+                        label: Text(
+                          m.until == null
+                              ? '계속 함께'
+                              : '${_monthLabel(m.until!, now)}까지',
+                        ),
+                        tooltip: '이름 ${index + 1} 마지막 달',
+                        onPressed: () => pickUntil(m),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
           ),
         ],
       ),
@@ -497,20 +685,14 @@ class _SubscriptionDetailPageState extends State<SubscriptionDetailPage> {
     }
   }
 
-  /// 이번 결제 달. 아직 이번 달 결제일 전이면 지난달을 보여준다(등록한 달은 이번 달).
-  DateTime get currentMonth {
-    final s = sub!;
-    final thisMonth = billingDate(now.year, now.month, s.day);
-    final created = DateTime(s.createdAt.year, s.createdAt.month);
-    final month = DateTime(now.year, now.month);
-    if (!now.isBefore(thisMonth) || !month.isAfter(created)) return month;
-    return DateTime(now.year, now.month - 1);
-  }
-
   Future<void> toggle(String month, SubscriptionMember m, bool value) async {
     final updated = sub!.markPaid(month, m.id, value);
-    await SubscriptionStore().save(updated);
-    setState(() => sub = updated);
+    final saved = await SubscriptionStore().save(updated);
+    if (mounted) setState(() => sub = saved);
+    // 받음으로 표시하면 다음 날 '아직 못 받았어요' 알림이 빠지도록 다시 예약한다.
+    try {
+      await reminders.schedule(saved);
+    } catch (_) {}
   }
 
   Future<void> edit() async {
@@ -582,10 +764,24 @@ class _SubscriptionDetailPageState extends State<SubscriptionDetailPage> {
         ),
       );
     }
-    final month = currentMonth;
+    final month = DateTime(now.year, now.month);
     final key = monthKey(month);
     final paid = s.paidIn(key);
-    final next = upcomingBillings(s, now, 1).single;
+    final dues = s.duesIn(month.year, month.month);
+    final late = s.iAmPayer ? s.overdue(now) : <Due>[];
+    final latePast = late.where((d) => monthKey(d.date) != key).toList();
+    final next = subscriptionAlerts(s, now, months: 2).firstOrNull;
+    final today = DateTime(now.year, now.month, now.day);
+    final myDate = s.members
+        .where((m) => m.id == s.meId)
+        .map((m) => s.dueDate(m, month.year, month.month))
+        .firstOrNull;
+    final myShare = s.shareIn(month.year, month.month)[s.meId] ?? 0;
+    final resting = [
+      for (final m in s.members)
+        if (m.id != s.payerId && s.dueDate(m, month.year, month.month) == null)
+          m,
+    ];
     final history = [
       for (
         var m = DateTime(month.year, month.month - 1);
@@ -594,6 +790,18 @@ class _SubscriptionDetailPageState extends State<SubscriptionDetailPage> {
       )
         m,
     ].take(12).toList();
+    final got = s.iAmPayer ? '받음' : '보냄';
+    String status(Due d) {
+      if (paid.contains(d.member.id)) return got;
+      final days = d.date.difference(today).inDays;
+      if (days > 0) return 'D-$days';
+      if (days == 0) return '오늘';
+      return '${-days}일 지남';
+    }
+
+    final left = dues
+        .where((d) => !paid.contains(d.member.id))
+        .fold(0, (a, d) => a + d.amount);
     return Scaffold(
       appBar: AppBar(
         title: Text(s.name),
@@ -618,10 +826,46 @@ class _SubscriptionDetailPageState extends State<SubscriptionDetailPage> {
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
           ),
           Text(
-            '결제 ${s.memberName(s.payerId)} · 다음 알림 ${next.month}월 ${next.day}일 '
-            '${timeLabel(s.hour, s.minute)}${s.remindBefore ? ' (전날도)' : ''}',
+            '결제 ${s.memberName(s.payerId)}'
+            '${next == null ? '' : ' · 다음 알림 ${next.at.month}월 ${next.at.day}일 ${timeLabel(s.hour, s.minute)}'}'
+            '${s.remindBefore ? ' (전날도)' : ''}',
             style: const TextStyle(color: toongSub),
           ),
+          if (latePast.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Card(
+              color: toongDanger.withValues(alpha: 0.08),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '지난달까지 못 받은 돈',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: toongDanger,
+                      ),
+                    ),
+                    for (final d in latePast)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(d.member.name),
+                        subtitle: Text(
+                          '${_dateLabel(d.date, now)} · ${_won(d.amount)} · '
+                          '${today.difference(d.date).inDays}일 지남',
+                          style: const TextStyle(color: toongDanger),
+                        ),
+                        value: false,
+                        onChanged: (_) =>
+                            toggle(monthKey(d.date), d.member, true),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           Card(
             child: Padding(
@@ -630,27 +874,45 @@ class _SubscriptionDetailPageState extends State<SubscriptionDetailPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${month.month}월 정산',
+                    s.iAmPayer ? '${month.month}월 받을 돈' : '${month.month}월 정산',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
                     ),
                   ),
                   Text(
-                    '${s.memberName(s.payerId)} 님에게 보낼 돈',
+                    dues.isEmpty
+                        ? '${s.memberName(s.payerId)} 님에게 보낼 돈'
+                        : '${dues.length}명 중 ${dues.where((d) => paid.contains(d.member.id)).length}명 $got'
+                              '${left > 0 ? ' · 남은 금액 ${_won(left)}' : ''}',
                     style: const TextStyle(color: toongSub, fontSize: 13),
                   ),
-                  for (final m in s.senders)
+                  for (final d in dues)
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text('${m.name}${m.id == s.meId ? ' (나)' : ''}'),
-                      subtitle: Text(
-                        '${_won(s.shareOf[m.id]!)}${paid.contains(m.id) ? ' · 보냄' : ''}',
+                      title: Text(
+                        '${d.member.name}${d.member.id == s.meId ? ' (나)' : ''}',
                       ),
-                      value: paid.contains(m.id),
-                      onChanged: (v) => toggle(key, m, v ?? false),
+                      subtitle: Text(
+                        '${d.date.day}일 · ${_won(d.amount)} · ${status(d)}',
+                        style: status(d).endsWith('지남')
+                            ? const TextStyle(color: toongDanger)
+                            : null,
+                      ),
+                      value: paid.contains(d.member.id),
+                      onChanged: (v) => toggle(key, d.member, v ?? false),
                     ),
-                  if (s.senders.isEmpty) const Text('나눠 낼 사람이 없어요.'),
+                  if (dues.isEmpty) const Text('이번 달 나눠 낼 사람이 없어요.'),
+                  for (final m in resting)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        m.until != null && m.until!.compareTo(key) < 0
+                            ? '${m.name} · ${_monthLabel(m.until!, now)}까지 함께했어요'
+                            : '${m.name} · ${_dateLabel(s.startOf(m), now)}부터 함께해요',
+                        style: const TextStyle(color: toongSub, fontSize: 13),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -661,7 +923,11 @@ class _SubscriptionDetailPageState extends State<SubscriptionDetailPage> {
             icon: const Icon(Icons.copy),
             label: const Text('요청 글 복사'),
           ),
-          if (!s.iAmPayer && s.payerAccount != null && !paid.contains(s.meId))
+          if (!s.iAmPayer &&
+              s.payerAccount != null &&
+              myDate != null &&
+              myShare > 0 &&
+              !paid.contains(s.meId))
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: FilledButton.icon(
@@ -669,8 +935,8 @@ class _SubscriptionDetailPageState extends State<SubscriptionDetailPage> {
                   final opened = await showSendSheet(
                     context,
                     to: s.memberName(s.payerId),
-                    amount: s.myShare,
-                    amountText: _won(s.myShare),
+                    amount: myShare,
+                    amountText: _won(myShare),
                     account: s.payerAccount!,
                   );
                   if (opened && mounted) {
@@ -679,7 +945,7 @@ class _SubscriptionDetailPageState extends State<SubscriptionDetailPage> {
                   }
                 },
                 icon: const Icon(Icons.send),
-                label: Text('${_won(s.myShare)} 송금하기'),
+                label: Text('${_won(myShare)} 송금하기'),
               ),
             ),
           TextButton.icon(
@@ -691,9 +957,9 @@ class _SubscriptionDetailPageState extends State<SubscriptionDetailPage> {
             icon: const Icon(Icons.notifications_outlined),
             label: const Text('알림 미리 보기'),
           ),
-          if (s.myShare > 0)
+          if (myShare > 0)
             Text(
-              '결제일이 지나면 내 몫 ${_won(s.myShare)}을 가계부에 ‘구독’으로 적어요.',
+              '${s.iAmPayer ? '결제일' : '보낼 날'}이 지나면 그 달 내 몫을 가계부에 ‘구독’으로 적어요.',
               style: const TextStyle(fontSize: 12.5, color: toongSub),
             ),
           if (history.isNotEmpty) ...[
@@ -707,8 +973,8 @@ class _SubscriptionDetailPageState extends State<SubscriptionDetailPage> {
                 contentPadding: EdgeInsets.zero,
                 title: Text('${m.year}년 ${m.month}월'),
                 trailing: Text(
-                  '${s.senders.where((x) => s.paidIn(monthKey(m)).contains(x.id)).length}'
-                  '/${s.senders.length}명 보냄',
+                  '${s.duesIn(m.year, m.month).where((x) => s.paidIn(monthKey(m)).contains(x.member.id)).length}'
+                  '/${s.duesIn(m.year, m.month).length}명 $got',
                 ),
               ),
           ],
