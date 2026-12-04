@@ -26,6 +26,7 @@ import 'receipt_view.dart';
 import 'reminders.dart';
 import 'subscription_page.dart';
 import 'data/subscription_store.dart';
+import 'reveal.dart';
 import 'theme.dart';
 
 const _ink = toongInk;
@@ -403,6 +404,9 @@ int unpaidTransfers(Room room) {
     return 0;
   }
 }
+
+/// 클라우드 방 화면이 서버의 변경(지출, 송금 표시, 정산 완료)을 확인하는 간격.
+const roomPollInterval = Duration(seconds: 3);
 
 /// 완료된 방을 이 기기에 남긴다. 정산 기록을 저장하고, 내 부담액을 가계부에
 /// 지출 한 건당 한 줄로 넣는다. 그 때문에 이번 달 예산 단계를 넘었으면 알림 문구를 돌려준다.
@@ -801,13 +805,28 @@ class _EntryPageState extends State<EntryPage> {
   }
 
   Future<void> submit() async {
-    if (!form.currentState!.validate()) return;
+    // 잘못된 칸이 있으면 첫 칸으로 화면을 옮기고 커서를 둔다.
+    final invalid = form.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      final first = invalid.first.context;
+      await Scrollable.ensureVisible(
+        first,
+        alignment: 0.3,
+        duration: const Duration(milliseconds: 300),
+      );
+      if (first.mounted) focusInside(first);
+      return;
+    }
     BankAccount? myAccount;
     if (!account.isEmpty) {
       try {
         myAccount = account.read();
       } on StateError catch (error) {
-        return showFailure(context, error);
+        return revealAndExplain(
+          context,
+          account.problemField,
+          () => showFailure(context, error),
+        );
       }
     }
     setState(() => busy = true);
@@ -1197,6 +1216,12 @@ class _RoomPageState extends State<RoomPage> {
   Timer? timer;
   Timer? ticker;
 
+  /// 이 화면에서 완료 영수증을 이미 보여줬으면 true. 한 번만 뽑는다.
+  bool receiptShown = false;
+
+  /// 이 기기에서 방장이 완료를 누르는 중이면 true. 그때는 완료 알림 대신 직접 영수증을 띄운다.
+  bool completing = false;
+
   @override
   void initState() {
     super.initState();
@@ -1206,10 +1231,8 @@ class _RoomPageState extends State<RoomPage> {
       if (mounted) setState(() {});
     });
     if (widget.store.isCloud) {
-      timer = Timer.periodic(
-        const Duration(seconds: 10),
-        (_) => refresh(silent: true),
-      );
+      // 다른 사람이 정산을 완료하면 바로 영수증을 보여줄 수 있게 자주 확인한다.
+      timer = Timer.periodic(roomPollInterval, (_) => refresh(silent: true));
     }
   }
 
@@ -1227,13 +1250,27 @@ class _RoomPageState extends State<RoomPage> {
       // 완료된 방은 서버에서 지워지기 전에 이 기기에 기록으로 남기고 가계부에 넣는다.
       final alert = await keepCompleted(widget.store, current);
       if (mounted) {
+        // 보고 있던 방이 방금 완료됐으면(다른 사람이 완료) 영수증이 나오는 화면을 띄운다.
+        final justCompleted =
+            room != null &&
+            !room!.isCompleted &&
+            current.isCompleted &&
+            !completing;
         setState(() {
           seenExpenses = (room ?? current).expenses.map((e) => e.id).toSet();
           room = current;
           actor = id;
           loading = false;
         });
-        await showBudgetAlert(context, alert);
+        if (justCompleted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('방장이 정산을 완료했어요. 정산 기록과 내 부담액을 이 기기에 저장했어요.'),
+            ),
+          );
+          await printReceipt(current);
+        }
+        if (mounted) await showBudgetAlert(context, alert);
       }
     } catch (error) {
       if (mounted) {
@@ -1414,13 +1451,24 @@ class _RoomPageState extends State<RoomPage> {
         )) {
       return;
     }
-    await act(
-      widget.store.completeRoom,
-      '정산을 완료했어요. 정산 기록과 내 부담액(가계부)을 이 기기에 저장했어요.',
-    );
+    completing = true;
+    try {
+      await act(
+        widget.store.completeRoom,
+        '정산을 완료했어요. 정산 기록과 내 부담액(가계부)을 이 기기에 저장했어요.',
+      );
+    } finally {
+      completing = false;
+    }
     final done = room;
     if (!mounted || done == null || !done.isCompleted) return;
-    // 영수증이 출력기에서 나와 뜯기는 화면.
+    await printReceipt(done);
+  }
+
+  /// 영수증이 출력기에서 나와 뜯기는 화면. 이 방에서 한 번만 띄운다.
+  Future<void> printReceipt(Room done) async {
+    if (receiptShown || !mounted) return;
+    receiptShown = true;
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -2152,19 +2200,29 @@ class _ExpensePageState extends State<ExpensePage> {
 
   Future<void> save() async {
     if (title.text.trim().isEmpty || items.isEmpty) {
-      return showFailure(context, StateError('지출 이름과 항목을 입력해주세요.'));
+      return revealAndExplain(
+        context,
+        title.text.trim().isEmpty ? title : null,
+        () => showFailure(context, StateError('지출 이름과 항목을 입력해주세요.')),
+      );
     }
     final built = <LineItem>[];
     for (final draft in items) {
       final amount = int.tryParse(draft.amount.text.replaceAll(',', '').trim());
+      final badAmount = amount == null || amount < 1 || amount > 100000000;
       if (draft.name.text.trim().isEmpty ||
-          amount == null ||
-          amount < 1 ||
-          amount > 100000000 ||
+          badAmount ||
           draft.memberIds.isEmpty) {
-        return showFailure(
+        // 비어 있거나 잘못된 칸으로 화면을 옮긴다. 부담자만 빠졌으면 그 항목의 이름 칸으로.
+        return revealAndExplain(
           context,
-          StateError('각 항목의 이름, 1원 이상 금액, 부담자를 확인해주세요.'),
+          draft.name.text.trim().isEmpty || !badAmount
+              ? draft.name
+              : draft.amount,
+          () => showFailure(
+            context,
+            StateError('각 항목의 이름, 1원 이상 금액, 부담자를 확인해주세요.'),
+          ),
         );
       }
       final selected = widget.room.members
@@ -3482,10 +3540,18 @@ class _SettlementPageState extends State<SettlementPage>
       if (mounted) setState(() => actor = id);
     });
     refresh(silent: true);
+    // 다른 사람의 송금 완료 표시를 바로 보여준다. 정산 완료는 아래의 방 화면이 알아채
+    // 영수증을 이 화면 위에 띄운다.
+    if (widget.store.isCloud) {
+      timer = Timer.periodic(roomPollInterval, (_) => refresh(silent: true));
+    }
   }
+
+  Timer? timer;
 
   @override
   void dispose() {
+    timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -3522,7 +3588,12 @@ class _SettlementPageState extends State<SettlementPage>
   Future<void> refresh({bool silent = false}) async {
     try {
       final fresh = await widget.store.getRoom(room.id);
-      if (mounted) setState(() => room = fresh);
+      if (mounted && !busy) {
+        setState(() {
+          if (!allPaid(room) && allPaid(fresh)) celebrate++;
+          room = fresh;
+        });
+      }
     } catch (error) {
       if (!silent && mounted) await showFailure(context, error);
     }

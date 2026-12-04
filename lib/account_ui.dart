@@ -51,6 +51,10 @@ class AccountController {
   bool get isEmpty =>
       bank == null && number.text.trim().isEmpty && holder.text.trim().isEmpty;
 
+  /// 잘못 입력된 칸. 은행을 안 골랐거나 계좌번호가 틀리면 계좌번호 칸, 예금주가 틀리면 예금주 칸.
+  TextEditingController get problemField =>
+      bank != null && isValidAccountNumber(number.text) ? holder : number;
+
   /// 입력이 맞으면 계좌, 아니면 이유를 담은 [StateError]를 던진다.
   BankAccount read() {
     final holderText = holder.text.trim();
