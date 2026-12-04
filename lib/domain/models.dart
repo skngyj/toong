@@ -28,6 +28,8 @@ const roomExpiryNotice = '정산을 완료하지 않고 48시간 동안 입력�
 /// 방장이 새 코드를 만들면 다시 시작되고 이전 코드는 바로 쓸 수 없다.
 const roomCodeLimit = Duration(hours: 1);
 const roomCodeExpiredMessage = '만료된 방 코드예요. 방장에게 새 코드를 받아주세요.';
+const noClaimMessage = '이어받을 참여자가 없어요. 새로 입장해주세요.';
+const ownerLeaveMessage = '방장은 나갈 수 없어요. 방을 삭제해주세요.';
 
 /// 방 코드가 만료되기까지 남은 시간을 "48분 남음", "곧 만료", "만료됨"으로 보여준다.
 String codeRemainingLabel(Duration left) {
@@ -385,6 +387,11 @@ class Room {
   bool owns(String actorId) => actorMember(actorId)?.id == ownerMemberId;
 
   /// 이 참여자가 지출의 결제자나 부담자로 들어가 있는지.
+  /// 방장이 앱 없이 추가한(미연결) 참여자 중 이름이 [nickname]과 같은 첫 사람.
+  Member? claimable(String nickname) => members
+      .where((m) => m.actorId == null && m.name == nickname.trim())
+      .firstOrNull;
+
   bool usesMember(String memberId) => expenses.any(
     (e) =>
         e.payerId == memberId ||

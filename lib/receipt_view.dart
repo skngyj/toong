@@ -611,6 +611,7 @@ class _PrintReceiptPageState extends State<PrintReceiptPage>
                           ),
                           const SizedBox(height: 10),
                           FilledButton(
+                            style: confirmStyle,
                             onPressed: () => Navigator.pop(context),
                             child: const Text('확인'),
                           ),

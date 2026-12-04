@@ -66,6 +66,47 @@ const bankApps = <BankApp>[
   (name: 'KDB산업은행', package: 'com.kdb.mobilebank'),
 ];
 
+/// 로고 이미지가 있는 은행 코드(`assets/banks/<코드>.png`). 계열사는 같은 로고를 쓴다.
+const _bankLogos = {
+  'kb': 'kb',
+  'shinhan': 'shinhan',
+  'jeju': 'shinhan',
+  'woori': 'woori',
+  'hana': 'hana',
+  'nh': 'nh',
+  'nhlocal': 'nh',
+  'ibk': 'ibk',
+  'kakao': 'kakao',
+  'toss': 'toss',
+  'kbank': 'kbank',
+  'sc': 'sc',
+  'citi': 'citi',
+};
+
+/// 은행 앱(Android 앱 ID)의 로고 은행 코드.
+const _appLogos = {
+  'viva.republica.toss': 'toss',
+  'com.kakaobank.channel': 'kakao',
+  'com.kbankwith.smartbank': 'kbank',
+  'com.kbstar.kbbank': 'kb',
+  'com.shinhan.sbanking': 'shinhan',
+  'com.wooribank.smart.npib': 'woori',
+  'com.kebhana.hanapush': 'hana',
+  'com.nonghyup.nhallonebank': 'nh',
+  'nh.smart.banking': 'nh',
+  'com.ibk.android.ionebank': 'ibk',
+  'com.scbank.ma30': 'sc',
+};
+
+/// 은행 코드의 로고 이미지 경로. 로고가 없으면 null(글자 아이콘을 쓴다).
+String? bankLogo(String code) =>
+    _bankLogos[code] == null ? null : 'assets/banks/${_bankLogos[code]}.png';
+
+/// 송금 앱의 로고 이미지 경로. 로고가 없으면 null.
+String? appLogo(BankApp app) => _appLogos[app.package] == null
+    ? null
+    : 'assets/banks/${_appLogos[app.package]}.png';
+
 /// 계좌번호 형식: 숫자와 하이픈, 숫자는 8~20자리. 서버와 같은 규칙.
 bool isValidAccountNumber(String value) {
   final text = value.trim();

@@ -7,6 +7,7 @@ import 'data/subscription_store.dart';
 import 'data/record_store.dart';
 import 'domain/ledger.dart';
 import 'fun.dart';
+import 'reveal.dart';
 import 'theme.dart';
 import 'data/room_store.dart' show newId;
 
@@ -25,6 +26,7 @@ Future<void> showBudgetAlert(BuildContext context, String? message) async {
       content: Text(message),
       actions: [
         FilledButton(
+          style: confirmStyle,
           onPressed: () => Navigator.pop(context),
           child: const Text('확인'),
         ),
@@ -339,7 +341,11 @@ class _LedgerEntryPageState extends State<LedgerEntryPage> {
         value == null ||
         value < 1 ||
         value > 100000000) {
-      return showFailure(context, StateError('내용과 1원 이상 금액을 입력해주세요.'));
+      return revealAndExplain(
+        context,
+        title.text.trim().isEmpty ? title : amount,
+        () => showFailure(context, StateError('내용과 1원 이상 금액을 입력해주세요.')),
+      );
     }
     final entry =
         widget.entry?.copyWith(

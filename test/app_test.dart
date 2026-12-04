@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:toong/app.dart';
+import 'package:toong/theme.dart';
 import 'package:toong/freeze_effect.dart';
 import 'package:toong/data/room_store.dart';
 import 'package:toong/domain/models.dart';
@@ -239,7 +240,7 @@ void main() {
     expect(find.text('친구 방'), findsOneWidget);
   });
 
-  testWidgets('확인은 왼쪽, 취소는 오른쪽에 같은 크기로 있고 취소는 빨간 버튼이다', (tester) async {
+  testWidgets('취소는 왼쪽(빨강), 확인은 오른쪽(밝은 초록)에 같은 크기로 있다', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(ToongApp(store: LocalRoomStore()));
     await tester.tap(find.text('새방 만들기'));
@@ -248,10 +249,12 @@ void main() {
     final ok = find.widgetWithText(FilledButton, '확인');
     expect(tester.getSize(cancel), tester.getSize(ok));
     expect(tester.getCenter(cancel).dy, tester.getCenter(ok).dy);
-    expect(tester.getCenter(ok).dx, lessThan(tester.getCenter(cancel).dx));
+    expect(tester.getCenter(cancel).dx, lessThan(tester.getCenter(ok).dx));
     final style = tester.widget<FilledButton>(cancel).style!;
     expect(style.foregroundColor!.resolve({}), Colors.white);
-    expect(style.backgroundColor!.resolve({}), isNot(Colors.white));
+    expect(style.backgroundColor!.resolve({}), toongDanger);
+    final okStyle = tester.widget<FilledButton>(ok).style!;
+    expect(okStyle.backgroundColor!.resolve({}), toongConfirm);
     await tester.tap(cancel);
     await tester.pumpAndSettle();
     expect(find.text('게스트 이용 안내'), findsNothing);

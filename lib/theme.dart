@@ -24,6 +24,15 @@ const toongSub = Color(0xFF6B6B6B);
 /// 주의가 필요한 안내 상자 바탕(삭제 임박, 금액 불일치, 예산 초과 직전).
 const toongWarn = Color(0xFFFFF1E6);
 
+/// 확인 버튼(밝은 초록). 글씨는 흰색.
+const toongConfirm = Color(0xFF22C55E);
+
+/// 확인 버튼 모양. 창의 확인 버튼은 모두 이것을 쓴다.
+final confirmStyle = FilledButton.styleFrom(
+  backgroundColor: toongConfirm,
+  foregroundColor: Colors.white,
+);
+
 /// 취소 버튼, 예산 초과처럼 위험을 알리는 색.
 const toongDanger = Color(0xFFE5484D);
 

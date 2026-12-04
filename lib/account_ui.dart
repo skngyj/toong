@@ -31,6 +31,53 @@ class MyAccountStore {
 }
 
 /// 은행·계좌번호·예금주 입력 칸. [controller]로 값을 읽고 채운다.
+/// 은행 로고. 로고 이미지가 없으면 이름 첫 글자를 둥근 네모에 넣는다.
+class BankLogo extends StatelessWidget {
+  const BankLogo({
+    super.key,
+    required this.asset,
+    required this.name,
+    this.size = 24,
+  });
+  final String? asset;
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(size * 0.25);
+    final image = asset;
+    if (image != null) {
+      return ClipRRect(
+        borderRadius: radius,
+        child: Image.asset(
+          image,
+          width: size,
+          height: size,
+          semanticLabel: name,
+        ),
+      );
+    }
+    // 'iM뱅크(대구)'처럼 영문으로 시작하면 영문 첫 글자, 'BNK부산은행'은 '부'처럼 한글을 고른다.
+    final hangul = RegExp(r'[가-힣]').firstMatch(name.replaceAll('은행', ''));
+    final letter = hangul?.group(0) ?? (name.isEmpty ? '?' : name[0]);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: toongLine, borderRadius: radius),
+      child: Text(
+        letter,
+        style: TextStyle(
+          fontSize: size * 0.5,
+          fontWeight: FontWeight.bold,
+          color: toongSub,
+        ),
+      ),
+    );
+  }
+}
+
 class AccountFields extends StatefulWidget {
   const AccountFields({super.key, required this.controller});
   final AccountController controller;
@@ -50,6 +97,10 @@ class AccountController {
 
   bool get isEmpty =>
       bank == null && number.text.trim().isEmpty && holder.text.trim().isEmpty;
+
+  /// 잘못 입력된 칸. 은행을 안 골랐거나 계좌번호가 틀리면 계좌번호 칸, 예금주가 틀리면 예금주 칸.
+  TextEditingController get problemField =>
+      bank != null && isValidAccountNumber(number.text) ? holder : number;
 
   /// 입력이 맞으면 계좌, 아니면 이유를 담은 [StateError]를 던진다.
   BankAccount read() {
@@ -94,7 +145,18 @@ class _AccountFieldsState extends State<AccountFields> {
         decoration: const InputDecoration(labelText: '은행'),
         items: [
           for (final b in banks)
-            DropdownMenuItem(value: b.code, child: Text(b.name)),
+            DropdownMenuItem(
+              value: b.code,
+              child: Row(
+                children: [
+                  BankLogo(asset: bankLogo(b.code), name: b.name),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(b.name, overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+              ),
+            ),
         ],
         onChanged: (value) => setState(() => c.bank = value),
       ),
@@ -200,10 +262,6 @@ class _AccountDialogState extends State<_AccountDialog> {
       Row(
         children: [
           Expanded(
-            child: FilledButton(onPressed: submit, child: const Text('확인')),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
             child: FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: toongDanger,
@@ -211,6 +269,14 @@ class _AccountDialogState extends State<_AccountDialog> {
               ),
               onPressed: () => Navigator.pop(context),
               child: const Text('취소'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton(
+              style: confirmStyle,
+              onPressed: submit,
+              child: const Text('확인'),
             ),
           ),
         ],
@@ -375,7 +441,7 @@ class _SendSheet extends StatelessWidget {
               children: [
                 for (final app in bankApps)
                   ActionChip(
-                    avatar: const Icon(Icons.account_balance, size: 16),
+                    avatar: BankLogo(asset: appLogo(app), name: app.name),
                     label: Text(app.name),
                     onPressed: () => open(context, app),
                   ),

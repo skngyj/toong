@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -254,5 +256,33 @@ void main() {
     expect(find.text('민수 → 지수'), findsOneWidget);
     expect(find.text('송금하기'), findsNothing);
     expect(find.textContaining('계좌를 아직'), findsNothing);
+  });
+
+  test('은행 로고: 있으면 이미지, 계열사는 같은 로고, 없으면 null', () {
+    expect(bankLogo('kakao'), 'assets/banks/kakao.png');
+    expect(bankLogo('nhlocal'), 'assets/banks/nh.png');
+    expect(bankLogo('jeju'), 'assets/banks/shinhan.png');
+    expect(bankLogo('sanlim'), isNull);
+    expect(appLogo(bankApps.first), 'assets/banks/toss.png');
+    expect(appLogo(bankApps.firstWhere((a) => a.name == '카카오페이')), isNull);
+    for (final b in banks) {
+      final path = bankLogo(b.code);
+      if (path != null) expect(File(path).existsSync(), isTrue, reason: path);
+    }
+  });
+
+  testWidgets('로고가 없는 은행은 이름 글자를 보여준다', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Row(
+          children: [
+            BankLogo(asset: null, name: 'BNK부산은행'),
+            BankLogo(asset: null, name: '새마을금고'),
+          ],
+        ),
+      ),
+    );
+    expect(find.text('부'), findsOneWidget);
+    expect(find.text('새'), findsOneWidget);
   });
 }

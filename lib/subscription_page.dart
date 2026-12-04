@@ -9,6 +9,7 @@ import 'domain/bank.dart';
 import 'domain/subscription.dart';
 import 'fun.dart';
 import 'reminders.dart';
+import 'reveal.dart';
 import 'theme.dart';
 
 String _won(int v) =>
@@ -307,17 +308,24 @@ class _SubscriptionEditPageState extends State<SubscriptionEditPage> {
 
   Future<void> save() async {
     String? problem;
+    TextEditingController? field;
     final total = int.tryParse(amount.text.trim());
     final names = [for (final m in members) m.name.text.trim()];
     Map<String, int>? shares;
     if (name.text.trim().isEmpty) {
       problem = '구독 이름을 입력해주세요.';
+      field = name;
     } else if (total == null || total < 1 || total > 10000000) {
       problem = '한 달 금액을 1원 이상 입력해주세요.';
+      field = amount;
     } else if (members.length < 2) {
       problem = '함께 쓰는 사람을 한 명 이상 추가해주세요.';
     } else if (names.any((n) => n.isEmpty || n.length > 12)) {
       problem = '이름을 1~12자로 입력해주세요.';
+      field = members.firstWhere((m) {
+        final n = m.name.text.trim();
+        return n.isEmpty || n.length > 12;
+      }).name;
     } else if (names.toSet().length != names.length) {
       problem = '같은 이름이 있어요.';
     } else if (members.any(
@@ -334,6 +342,9 @@ class _SubscriptionEditPageState extends State<SubscriptionEditPage> {
       final sum = shares.values.fold(0, (a, b) => a + b);
       if (shares.values.any((v) => v < 0)) {
         problem = '사람마다 금액을 입력해주세요. 안 내는 사람은 0으로 적어요.';
+        field = members
+            .firstWhere((m) => (int.tryParse(m.share.text.trim()) ?? -1) < 0)
+            .share;
       } else if (sum != total) {
         problem = '사람마다 정한 금액의 합(${_won(sum)})이 한 달 금액(${_won(total)})과 달라요.';
       }
@@ -344,20 +355,27 @@ class _SubscriptionEditPageState extends State<SubscriptionEditPage> {
         payerAccount = account.read();
       } on StateError catch (e) {
         problem = e.message;
+        field = account.problemField;
       }
     }
     if (problem != null) {
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('확인해주세요'),
-          content: Text(problem!),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('확인'),
-            ),
-          ],
+      final message = problem;
+      await revealAndExplain(
+        context,
+        field,
+        () => showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('확인해주세요'),
+            content: Text(message),
+            actions: [
+              FilledButton(
+                style: confirmStyle,
+                onPressed: () => Navigator.pop(context),
+                child: const Text('확인'),
+              ),
+            ],
+          ),
         ),
       );
       return;
@@ -714,19 +732,20 @@ class _SubscriptionDetailPageState extends State<SubscriptionDetailPage> {
             children: [
               Expanded(
                 child: FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text('확인'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: toongDanger,
                     foregroundColor: Colors.white,
                   ),
                   onPressed: () => Navigator.pop(context, false),
                   child: const Text('취소'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton(
+                  style: confirmStyle,
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('확인'),
                 ),
               ),
             ],
