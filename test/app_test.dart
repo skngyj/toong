@@ -23,7 +23,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('게스트 이용 안내'), findsOneWidget);
     expect(find.textContaining('기기를 바꾸면'), findsOneWidget);
-    expect(find.textContaining('48시간 동안 입력이 없으면'), findsOneWidget);
+    expect(find.textContaining('30일 동안 입력이 없으면'), findsOneWidget);
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
     expect(find.byType(TextFormField), findsNWidgets(2));
@@ -41,8 +41,8 @@ void main() {
     await tester.tap(find.text('방 만들기'));
     await tester.pumpAndSettle();
     expect(find.text('저녁 모임'), findsOneWidget);
-    expect(find.text('삭제까지 1일 23시간'), findsOneWidget);
-    expect(find.textContaining('48시간 동안 입력이 없으면'), findsOneWidget);
+    expect(find.text('삭제까지 29일 23시간'), findsOneWidget);
+    expect(find.textContaining('30일 동안 입력이 없으면'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('지출 추가'),
       200,
@@ -115,16 +115,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('방장이 방을 연장하고 얼렸다 녹일 수 있다', (tester) async {
+  testWidgets('방장이 방을 얼렸다 녹일 수 있다', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(ToongApp(store: LocalRoomStore()));
     await roomWithExpense(tester);
     await tester.drag(find.byType(ListView).last, const Offset(0, 2000));
     await tester.pumpAndSettle();
-
-    await tester.tap(find.text('연장 (3회 남음)'));
-    await tester.pumpAndSettle();
-    expect(find.text('연장 (2회 남음)'), findsOneWidget);
 
     await tester.tap(find.text('얼리기'));
     await tester.pumpAndSettle();
@@ -142,7 +138,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('얼린 방'), findsNothing);
     expect(tester.widget<IceBox>(find.byType(IceBox)).frozen, isFalse);
-    expect(find.text('연장 (2회 남음)'), findsOneWidget);
+    expect(find.text('녹이기'), findsNothing);
+    expect(find.text('얼리기'), findsOneWidget);
   });
 
   testWidgets('정산을 완료하면 기록이 기기에 남고 목록에서 볼 수 있다', (tester) async {

@@ -1422,9 +1422,8 @@ class _RoomPageState extends State<RoomPage> {
   Future<void> freeze() async {
     if (!await confirm(
       '방을 얼릴까요?',
-      '얼린 동안에는 삭제 시간이 멈추고, 지출 입력과 새 참여자 입장도 멈춰요. '
-          '얼린 방은 ${roomFreezeLimit.inDays}일 안에 녹이지 않으면 삭제됩니다. '
-          '방은 동시에 $roomFreezeSlots개까지 얼릴 수 있어요.',
+      '녹일 때까지 누구도 지출을 넣거나 고칠 수 없고, 새 참여자도 들어올 수 없어요. '
+          '정산 결과와 송금 완료 표시는 그대로 볼 수 있어요. 방장은 언제든 녹일 수 있어요.',
     )) {
       return;
     }
@@ -1528,17 +1527,11 @@ class _RoomPageState extends State<RoomPage> {
                 _ExpiryCard(
                   room: r,
                   now: now,
-                  onExtend: owner && r.extendsLeft > 0
-                      ? () => act(
-                          widget.store.extendRoom,
-                          '남은 시간을 ${roomInactiveLimit.inHours}시간으로 되돌렸어요.',
-                        )
-                      : null,
                   onFreeze: owner ? freeze : null,
                   onThaw: manager && r.isFrozen && !r.isCompleted
                       ? () => act(
                           widget.store.thawRoom,
-                          '방을 녹였어요. 지금부터 ${roomInactiveLimit.inHours}시간을 다시 셉니다.',
+                          '방을 녹였어요. 다시 지출을 넣을 수 있어요.',
                         )
                       : null,
                 ),
@@ -1898,7 +1891,6 @@ class _ExpiryCard extends StatelessWidget {
   const _ExpiryCard({
     required this.room,
     required this.now,
-    this.onExtend,
     this.onFreeze,
     this.onThaw,
   });
@@ -1906,7 +1898,6 @@ class _ExpiryCard extends StatelessWidget {
   final DateTime now;
 
   /// null이면 해당 버튼을 보여주지 않는다. 방장에게만 전달된다.
-  final VoidCallback? onExtend;
   final VoidCallback? onFreeze;
   final VoidCallback? onThaw;
 
@@ -1932,7 +1923,7 @@ class _ExpiryCard extends StatelessWidget {
       Room(isFrozen: true) => (
         Icons.ac_unit,
         '얼린 방 · $left',
-        '얼린 동안에는 입력할 수 없어요. ${roomFreezeLimit.inDays}일 안에 녹이지 않으면 삭제됩니다.',
+        '방장이 녹일 때까지 누구도 지출을 넣거나 고칠 수 없어요. $roomExpiryNotice',
       ),
       _ => (Icons.timer_outlined, left, roomExpiryNotice),
     };
@@ -1964,18 +1955,12 @@ class _ExpiryCard extends StatelessWidget {
                       body,
                       style: const TextStyle(fontSize: 13, color: toongSub),
                     ),
-                    if (onExtend != null || onFreeze != null || onThaw != null)
+                    if (onFreeze != null || onThaw != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Wrap(
                           spacing: 8,
                           children: [
-                            if (onExtend != null)
-                              OutlinedButton.icon(
-                                onPressed: onExtend,
-                                icon: const Icon(Icons.update, size: 18),
-                                label: Text('연장 (${room.extendsLeft}회 남음)'),
-                              ),
                             if (onFreeze != null)
                               OutlinedButton.icon(
                                 onPressed: onFreeze,
