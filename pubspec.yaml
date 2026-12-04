@@ -67,6 +67,7 @@ flutter:
 
   assets:
     - assets/logo.png
+    - assets/banks/
   # 영수증 화면의 고정폭 한글 글꼴(나눔고딕코딩, SIL OFL 1.1 — assets/fonts/NanumGothicCoding-OFL.txt).
   fonts:
     - family: ReceiptMono

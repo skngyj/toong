@@ -17,7 +17,9 @@ void main() {
     final store = LocalRoomStore();
     final room = await store.createRoom('모임', '민수');
     await tester.pumpWidget(
-      MaterialApp(home: ExpensePage(store: store, room: room)),
+      MaterialApp(
+        home: ExpensePage(store: store, room: room),
+      ),
     );
     // 항목을 여러 개 만들어 화면이 길어지게 한다.
     for (var i = 0; i < 5; i++) {

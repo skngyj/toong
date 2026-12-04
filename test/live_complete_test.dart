@@ -47,7 +47,9 @@ void main() {
 
     await actAs('friend');
     await tester.pumpWidget(
-      MaterialApp(home: RoomPage(store: store, roomId: room.id)),
+      MaterialApp(
+        home: RoomPage(store: store, roomId: room.id),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.byType(PrintReceiptPage), findsNothing);
