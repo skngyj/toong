@@ -132,7 +132,7 @@ void main() {
     addTearDown(tester.view.reset);
     final store = LocalRoomStore();
     await tester.pumpWidget(ToongApp(store: store));
-    await tester.tap(find.text('새방 만들기'));
+    await tester.tap(find.text('새 방 만들기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
@@ -168,7 +168,7 @@ void main() {
     // 다음 방 만들기에서는 저장된 계좌가 채워져 있다.
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('새방 만들기'));
+    await tester.tap(find.text('새 방 만들기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
@@ -263,7 +263,10 @@ void main() {
     expect(bankLogo('nhlocal'), 'assets/banks/nh.png');
     expect(bankLogo('jeju'), 'assets/banks/shinhan.png');
     expect(bankLogo('sanlim'), isNull);
-    expect(appLogo(bankApps.first), 'assets/banks/toss.png');
+    expect(
+      appLogo(bankApps.firstWhere((a) => a.name == '토스')),
+      'assets/banks/toss.png',
+    );
     expect(appLogo(bankApps.firstWhere((a) => a.name == '카카오페이')), isNull);
     for (final b in banks) {
       final path = bankLogo(b.code);
@@ -284,5 +287,16 @@ void main() {
     );
     expect(find.text('부'), findsOneWidget);
     expect(find.text('새'), findsOneWidget);
+  });
+
+  test('은행은 가나다순, 증권사는 따로 있고 이름을 찾을 수 있다', () {
+    String key(String name) => name.replaceFirst(RegExp('^[A-Za-z]+'), '');
+    final names = [for (final b in banks) key(b.name)];
+    expect(names, [...names]..sort());
+    final apps = [for (final a in bankApps) key(a.name)];
+    expect(apps, [...apps]..sort());
+    expect(securities, hasLength(10));
+    expect(bankName('kiwoom'), '키움증권');
+    expect(banks.any((b) => b.code == 'kiwoom'), isFalse);
   });
 }

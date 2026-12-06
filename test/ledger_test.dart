@@ -143,7 +143,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final store = LocalRoomStore();
     await tester.pumpWidget(ToongApp(store: store));
-    await tester.tap(find.text('새방 만들기'));
+    await tester.tap(find.text('새 방 만들기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();

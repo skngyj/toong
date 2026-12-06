@@ -40,7 +40,7 @@ void main() {
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
     await backWithKeyboard(tester, find.byType(TextFormField).first);
-    expect(find.text('새방 만들기'), findsOneWidget);
+    expect(find.text('새 방 만들기'), findsOneWidget);
   });
 
   testWidgets('지출 입력에서 키보드를 띄운 채 방 화면으로 돌아간다', (tester) async {

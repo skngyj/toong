@@ -16,10 +16,10 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(ToongApp(store: LocalRoomStore()));
     expect(find.text('복잡한 정산,\n퉁으로 끝.'), findsOneWidget);
-    expect(find.text('새방 만들기'), findsOneWidget);
+    expect(find.text('새 방 만들기'), findsOneWidget);
     expect(find.text('방 코드로 입장'), findsOneWidget);
     expect(find.text('참여중인 방 목록'), findsOneWidget);
-    await tester.tap(find.text('새방 만들기'));
+    await tester.tap(find.text('새 방 만들기'));
     await tester.pumpAndSettle();
     expect(find.text('게스트 이용 안내'), findsOneWidget);
     expect(find.textContaining('기기를 바꾸면'), findsOneWidget);
@@ -32,7 +32,7 @@ void main() {
   testWidgets('방 생성부터 수동 지출 정산까지 진행된다', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(ToongApp(store: LocalRoomStore()));
-    await tester.tap(find.text('새방 만들기'));
+    await tester.tap(find.text('새 방 만들기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
@@ -76,7 +76,7 @@ void main() {
 
   /// 방을 만들고 10,000원 지출 하나를 넣은 방 화면까지 간다.
   Future<void> roomWithExpense(WidgetTester tester) async {
-    await tester.tap(find.text('새방 만들기'));
+    await tester.tap(find.text('새 방 만들기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
@@ -226,7 +226,7 @@ void main() {
     await tester.tap(find.text('입장하기'));
     await tester.pumpAndSettle();
     expect(find.text('친구 방'), findsOneWidget);
-    expect(find.text('방 링크 복사'), findsOneWidget);
+    expect(find.text('공유'), findsOneWidget);
 
     // 이미 참여한 방의 링크는 안내 없이 바로 방을 연다.
     await tester.pageBack();
@@ -240,7 +240,7 @@ void main() {
   testWidgets('취소는 왼쪽(빨강), 확인은 오른쪽(밝은 초록)에 같은 크기로 있다', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(ToongApp(store: LocalRoomStore()));
-    await tester.tap(find.text('새방 만들기'));
+    await tester.tap(find.text('새 방 만들기'));
     await tester.pumpAndSettle();
     final cancel = find.widgetWithText(FilledButton, '취소');
     final ok = find.widgetWithText(FilledButton, '확인');
