@@ -18,7 +18,7 @@ Future<void> main() async {
   await (reminders as PluginReminders).start();
   runApp(
     ToongApp(
-      // 방 링크(toong://join/코드)로 앱을 열었을 때의 주소를 받는다.
+      // 앱 링크(toong://join/코드, 웹 링크 페이지가 연다)로 앱을 열었을 때의 주소를 받는다.
       links: AppLinks().uriLinkStream,
       store: cloud
           ? CloudRoomStore(Supabase.instance.client)

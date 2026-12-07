@@ -41,7 +41,7 @@ class ToongApp extends StatefulWidget {
   const ToongApp({super.key, required this.store, this.links});
   final RoomStore store;
 
-  /// 앱을 연 방 링크(`toong://join/코드`)가 들어오는 스트림.
+  /// 앱을 연 방 링크(`toong://join/코드`, 웹 링크 페이지가 연다)가 들어오는 스트림.
   final Stream<Uri>? links;
 
   @override
@@ -552,7 +552,7 @@ String inviteText(Room room, {required Duration codeLeft}) {
   return '「${room.name}」 정산방에 들어와요!\n'
       '방 코드: ${room.code}\n'
       '링크: ${roomLink(room.code)}\n'
-      '퉁 앱에서 방 코드로 입장하거나 링크를 눌러주세요. 코드는 $left 동안 쓸 수 있어요.';
+      '링크를 누르면 퉁 앱이 열려요. 앱이 없으면 링크에서 받을 수 있어요. 코드는 $left 동안 쓸 수 있어요.';
 }
 
 /// 처음 방에 들어갈 때 한 번만 알림 권한을 묻는다(방 삭제 전 알림용, Android 13 이상).

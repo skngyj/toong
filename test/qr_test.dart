@@ -11,6 +11,10 @@ void main() {
   group('QR에서 방 코드 꺼내기', () {
     test('방 링크와 코드만 적힌 QR을 읽는다', () {
       expect(codeFromQr('toong://join/ABC2345'), 'ABC2345');
+      expect(
+        codeFromQr('https://skngyj.github.io/toong/?c=abc2345'),
+        'ABC2345',
+      );
       expect(codeFromQr('  toong://join/abc2345 '), 'ABC2345');
       expect(codeFromQr('abc2345'), 'ABC2345');
     });

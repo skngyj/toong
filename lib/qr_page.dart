@@ -7,7 +7,7 @@ import 'domain/models.dart';
 import 'theme.dart';
 
 /// QR에 적힌 글에서 방 코드를 꺼낸다.
-/// 방 링크(`toong://join/코드`)나 방 코드만 적힌 QR을 받는다. 아니면 null.
+/// 방 링크(웹 링크나 `toong://join/코드`)나 방 코드만 적힌 QR을 받는다. 아니면 null.
 String? codeFromQr(String? raw) {
   final text = raw?.trim() ?? '';
   if (text.isEmpty) return null;
