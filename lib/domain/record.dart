@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'bank.dart';
 import 'models.dart';
 import 'settlement.dart';
 
@@ -132,4 +133,38 @@ class SettlementRecord {
   static SettlementRecord decode(String source) =>
       SettlementRecord.fromJson(jsonDecode(source) as Map<String, dynamic>);
   String encode() => jsonEncode(toJson());
+}
+
+/// 정산 완료 전에 단톡방에 보내는 송금 안내 글.
+///
+/// 누가 누구에게 얼마를 보내면 되는지, 받는 사람이 계좌를 등록했으면 그 계좌도 적는다.
+/// 이미 보낸 송금에는 "(보냄)"을 붙인다. 정산이 계산되지 않는 방이면 예외를 던진다.
+String buildTransferText(Room room) {
+  final transfers = calculateSettlement(room).transfers;
+  final lines = <String>['[퉁] ${room.name} 송금 안내'];
+  if (transfers.isEmpty) {
+    lines.add('주고받을 돈이 없어요.');
+    return lines.join('\n');
+  }
+  for (final t in transfers) {
+    final paid = room.isPaid(t.from, t.to, t.amount) ? ' (보냄)' : '';
+    lines.add(
+      '${room.memberName(t.from)} → ${room.memberName(t.to)} '
+      '${_won(t.amount)}원$paid',
+    );
+  }
+  final receivers = {for (final t in transfers) t.to};
+  final accountLines = [
+    for (final id in receivers)
+      if (room.accounts[id] case final account?)
+        '${room.memberName(id)}: ${bankName(account.bank)} ${account.number} '
+            '(${account.holder})',
+  ];
+  if (accountLines.isNotEmpty) {
+    lines
+      ..add('')
+      ..add('받는 계좌')
+      ..addAll(accountLines);
+  }
+  return lines.join('\n');
 }

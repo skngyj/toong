@@ -57,10 +57,10 @@ void main() {
     expect(find.text('퉁 정산서'), findsOneWidget);
     expect(find.text('지수 → 민수'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('영수증 이미지 저장'));
+    await tester.ensureVisible(find.text('이미지 저장'));
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await tester.tap(find.text('영수증 이미지 저장'));
+      await tester.tap(find.text('이미지 저장'));
       // 캡처와 저장이 끝날 때까지 기다린다.
       for (var i = 0; i < 50 && saved.isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -85,10 +85,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('영수증 이미지 저장'));
+    await tester.ensureVisible(find.text('이미지 저장'));
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await tester.tap(find.text('영수증 이미지 저장'));
+      await tester.tap(find.text('이미지 저장'));
       await Future<void>.delayed(const Duration(milliseconds: 500));
     });
     await tester.pumpAndSettle();

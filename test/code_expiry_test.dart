@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:toong/app.dart';
 import 'package:toong/data/room_store.dart';
 import 'package:toong/domain/models.dart';
+import 'package:toong/receipt_view.dart';
 
 Matcher throwsMessage(String message) =>
     throwsA(isA<StateError>().having((e) => e.message, 'message', message));

@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
@@ -541,12 +540,6 @@ Future<void> showFailure(BuildContext context, Object error) async {
     ),
   );
 }
-
-/// 카톡 등 다른 앱으로 글을 보내는 공유 창을 띄운다. 위젯 테스트에서 바꿔 끼운다.
-Future<void> Function(String text, {String? subject}) shareText =
-    (text, {subject}) async {
-      await SharePlus.instance.share(ShareParams(text: text, subject: subject));
-    };
 
 /// 방 초대 글: 방 이름, 방 코드, 링크, 코드를 쓸 수 있는 남은 시간.
 String inviteText(Room room, {required Duration codeLeft}) {
@@ -1288,10 +1281,30 @@ class _RecordPageState extends State<RecordPage> {
           child: Column(
             children: [
               const SizedBox(height: 8),
-              FilledButton.icon(
-                onPressed: saving ? null : saveImage,
-                icon: const Icon(Icons.download_outlined),
-                label: Text(saving ? '저장 중…' : '영수증 이미지 저장'),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: saving ? null : saveImage,
+                      icon: const Icon(Icons.download_outlined),
+                      label: Text(saving ? '저장 중…' : '이미지 저장'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => shareReceipt(
+                        context,
+                        receipt: receipt,
+                        name: receiptFileName(record.name, record.completedAt),
+                        text: record.text,
+                        subject: '[퉁 정산 기록] ${record.name}',
+                      ),
+                      icon: const Icon(Icons.share_outlined),
+                      label: const Text('공유'),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 4),
               TextButton.icon(
@@ -3805,6 +3818,21 @@ class _SettlementPageState extends State<SettlementPage>
     }
   }
 
+  /// 누가 누구에게 얼마를 보내면 되는지 단톡방 등에 보낸다.
+  Future<void> shareResult() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await shareText(
+        buildTransferText(room),
+        subject: '[퉁] ${room.name} 송금 안내',
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('공유하지 못했어요. 다시 시도해주세요.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (room.pendingRemainder > 0) {
@@ -3821,6 +3849,11 @@ class _SettlementPageState extends State<SettlementPage>
       appBar: AppBar(
         title: const Text('정산 결과'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.share_outlined),
+            tooltip: '결과 공유',
+            onPressed: shareResult,
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: '새로고침',
@@ -3907,6 +3940,14 @@ class _SettlementPageState extends State<SettlementPage>
                 onToggle: (paid) => toggle(transfer, paid),
                 onSend: isSender(transfer) ? () => send(transfer) : null,
               ),
+            if (result.transfers.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              OutlinedButton.icon(
+                onPressed: shareResult,
+                icon: const Icon(Icons.share_outlined),
+                label: const Text('송금 안내 공유'),
+              ),
+            ],
             const SizedBox(height: 10),
             const Text(
               '내가 보낼 돈은 ‘송금하기’로 계좌를 복사하고 은행 앱을 열 수 있어요. 보낸 뒤 체크하면 '
