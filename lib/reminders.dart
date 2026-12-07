@@ -5,6 +5,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'domain/models.dart';
+import 'domain/room_alert.dart';
 import 'domain/subscription.dart';
 
 /// 앞으로 몇 달 치 결제일·받을 날 알림을 미리 예약할지. 앱을 열 때마다 다시 채운다.
@@ -149,4 +151,98 @@ class PluginReminders implements Reminders {
       payload: sub.id,
     );
   }
+}
+
+/// 방 삭제 전 알림. 위젯 테스트에서 바꿔 끼운다.
+RoomAlerts roomAlerts = PluginRoomAlerts();
+
+abstract class RoomAlerts {
+  /// 이 방의 삭제 전 알림을 다시 맞춘다. 완료된 방이면 지운다.
+  Future<void> update(Room room);
+
+  /// 방 목록 전체로 맞춘다. 목록에 없는 방(나간 방, 지워진 방)의 알림은 지운다.
+  Future<void> sync(List<Room> rooms);
+
+  Future<void> cancel(String roomId);
+}
+
+/// 실제 기기 알림. 실패해도 앱 흐름을 막지 않는다.
+class PluginRoomAlerts implements RoomAlerts {
+  PluginRoomAlerts({DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+  final DateTime Function() _clock;
+  final _plugin = FlutterLocalNotificationsPlugin();
+
+  /// 방마다 마지막으로 예약한 삭제 시각. 같으면 다시 예약하지 않는다.
+  final _scheduled = <String, DateTime?>{};
+
+  static const _details = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'room_delete',
+      '방 삭제 알림',
+      channelDescription: '입력이 없어 방이 지워지기 전에 알려줘요.',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+  );
+
+  Future<void> _guard(Future<void> Function() work) async {
+    try {
+      // 알림 플러그인 준비(알림 눌렀을 때 처리 포함)는 구독 알림과 함께 쓴다.
+      final shared = reminders;
+      if (shared is! PluginReminders) return;
+      await shared._init();
+      await work();
+    } catch (error) {
+      debugPrint('room alerts: $error');
+    }
+  }
+
+  Future<void> _cancelIds(String roomId) async {
+    for (var i = 0; i < roomAlertLeads.length; i++) {
+      await _plugin.cancel(id: roomAlertId(roomId, i));
+    }
+  }
+
+  Future<void> _schedule(Room room) async {
+    final key = room.isCompleted ? null : room.expiresAt;
+    if (_scheduled.containsKey(room.id) && _scheduled[room.id] == key) return;
+    _scheduled[room.id] = key;
+    await _cancelIds(room.id);
+    for (final alert in roomDeleteAlerts(room, _clock())) {
+      await _plugin.zonedSchedule(
+        id: roomAlertId(room.id, alert.index),
+        title: alert.title,
+        body: alert.body,
+        scheduledDate: tz.TZDateTime.from(alert.at, tz.local),
+        notificationDetails: _details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: roomAlertPayload(room.id),
+      );
+    }
+  }
+
+  @override
+  Future<void> update(Room room) => _guard(() => _schedule(room));
+
+  @override
+  Future<void> sync(List<Room> rooms) => _guard(() async {
+    final keep = {for (final r in rooms) roomAlertPayload(r.id)};
+    for (final pending in await _plugin.pendingNotificationRequests()) {
+      final payload = pending.payload ?? '';
+      if (payload.startsWith('room:') && !keep.contains(payload)) {
+        await _plugin.cancel(id: pending.id);
+        _scheduled.remove(payload.substring(5));
+      }
+    }
+    for (final room in rooms) {
+      await _schedule(room);
+    }
+  });
+
+  @override
+  Future<void> cancel(String roomId) => _guard(() async {
+    _scheduled.remove(roomId);
+    await _cancelIds(roomId);
+  });
 }

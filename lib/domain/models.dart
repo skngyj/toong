@@ -30,15 +30,30 @@ String codeRemainingLabel(Duration left) {
   return '${left.inMinutes}분 남음';
 }
 
-/// 방 링크. 누르면 앱이 열리고 닉네임만 입력해 같은 방에 입장한다.
-///
-/// 코드를 경로에 둔다. `?code=`로 두면 Supabase 로그인 콜백으로 오인된다.
-String roomLink(String code) => 'toong://join/$code';
+/// 앱 미설치 친구도 열 수 있는 방 초대 웹 페이지(GitHub Pages, 저장소의 `site/`).
+const webBase = 'https://skngyj.github.io/toong/';
 
-/// 방 링크에서 방 코드를 꺼낸다. 방 링크가 아니면 null.
+/// 카톡 등으로 보내는 방 링크. 웹 페이지가 열리고, 앱이 있으면 `퉁 앱에서 열기`로
+/// 앱([appLink])을 연다. 앱이 없으면 방 코드와 Android 앱 받기를 보여준다.
+///
+/// 웹 페이지에서는 `?c=`로 받는다. 앱 링크는 코드를 경로에 둔다(`?code=`는 Supabase
+/// 로그인 콜백으로 오인된다).
+String roomLink(String code) => '$webBase?c=$code';
+
+/// 앱을 바로 여는 링크. 웹 페이지의 `퉁 앱에서 열기`가 이 주소로 앱을 연다.
+String appLink(String code) => 'toong://join/$code';
+
+/// 방 링크(웹 링크나 앱 링크)에서 방 코드를 꺼낸다. 방 링크가 아니면 null.
 String? codeFromLink(Uri uri) {
-  if (uri.scheme != 'toong' || uri.host != 'join') return null;
-  final code = uri.pathSegments.firstOrNull?.toUpperCase() ?? '';
+  final String raw;
+  if (uri.scheme == 'toong' && uri.host == 'join') {
+    raw = uri.pathSegments.firstOrNull ?? '';
+  } else if (uri.toString().startsWith(webBase)) {
+    raw = uri.queryParameters['c'] ?? '';
+  } else {
+    return null;
+  }
+  final code = raw.toUpperCase();
   return RegExp(r'^[A-Z0-9]{6,8}$').hasMatch(code) ? code : null;
 }
 
