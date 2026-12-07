@@ -2481,9 +2481,47 @@ class _ExpensePageState extends State<ExpensePage> {
     }
   }
 
+  /// 잘못 넣은 지출을 지운다. 수정 화면은 고칠 수 있는 사람에게만 열리므로 같은 사람이 지운다.
+  Future<void> remove() async {
+    final original = widget.original!;
+    final accepted = await askConfirm(
+      context,
+      title: const Text('지출을 지울까요?'),
+      content: Text(
+        '「${original.title}」 지출과 그 항목, 정해 둔 잔돈 부담자가 함께 사라져요. '
+        '되돌릴 수 없어요.',
+      ),
+    );
+    if (!accepted || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => busy = true);
+    try {
+      await widget.store.deleteExpense(widget.room, original.id);
+      if (!mounted) return;
+      Navigator.pop(context);
+      messenger.showSnackBar(
+        SnackBar(content: Text('「${original.title}」 지출을 지웠어요.')),
+      );
+    } catch (error) {
+      if (mounted) await showFailure(context, error);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.original == null ? '지출 추가' : '지출 수정')),
+    appBar: AppBar(
+      title: Text(widget.original == null ? '지출 추가' : '지출 수정'),
+      actions: [
+        if (widget.original != null)
+          IconButton(
+            icon: const Icon(Icons.delete_outline),
+            tooltip: '지출 삭제',
+            onPressed: busy ? null : remove,
+          ),
+      ],
+    ),
     body: ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
       children: [

@@ -66,6 +66,7 @@
 12. `202612050001_leave_claim.sql` `peek_toong_claim`·`claim_toong_member`(같은 이름의 미연결 참여자 자리로 입장), `leave_toong_room`(방장 제외. 지출·잔돈에 들어간 사람은 미연결로 남고 아니면 빠짐, 계좌도 지움)
 13. `202612060001_thirty_days.sql` 삭제 기한 마지막 입력 후 30일(완료 방은 12시간), 연장은 앱에서 없앰(서버 함수는 마지막 입력 시각만 갱신), 얼리기는 녹일 때까지 누구도 입력 못 하는 잠금이고 개수 제한 없음, 얼리기·녹이기도 입력으로 침
 14. `202612060002_securities.sql` `set_toong_account`가 증권사 코드 10개(daishin, miraeasset, samsungsec, shinhansec, nhsec, kbsec, kiwoom, tosssec, hanasec, kis)도 받음
+15. `202612070001_delete_expense.sql` `delete_toong_expense`(지출 하나 삭제. 방장은 모든 지출, 참여자는 허용된 방에서 자기가 넣은 지출만, 얼린 방·완료 방 불가, 마지막 입력 시각 갱신)
 
 Edge Function `scan-receipt`(v8): 영수증만(메뉴판 모드 삭제), 500·503 시 1회 재시도, 가려진 이름·금액은 null로 남김, 메뉴를 못 읽어도 빈 결과(200).
 
@@ -123,6 +124,7 @@ Edge Function `scan-receipt`(v8): 영수증만(메뉴판 모드 삭제), 500·50
 
 - 기획서: `docs/product-plan.md`(v0.16) + Claude Docs·워드.
 - 3주차 진행 보고서: Claude Docs(https://claude.ai/artifact/8P2Y734EGU6JNsmetRKANJ) + 워드(`퉁(Toong)_3주차_진행보고서_202130112_남궁연제.docx`). 메뉴판은 "제외 고려 중"으로 적혀 있음.
+- 5주차 진행 보고서: Claude Docs(https://claude.ai/artifact/9pLR54aN4MT1a8G56CcHH1). 한 일만 적고 할 일·실기기 테스트 필요 같은 내용은 넣지 않음(사용자 요청).
 - 문서 규칙: 날짜 대신 "202130112 남궁연제", 워드로도 요청함.
 
 ## 8. 작업 방식 (사용자 선호)
