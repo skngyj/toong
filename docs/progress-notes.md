@@ -123,6 +123,7 @@ Edge Function `scan-receipt`(v8): 영수증만(메뉴판 모드 삭제), 500·50
 
 - 기획서: `docs/product-plan.md`(v0.16) + Claude Docs·워드.
 - 3주차 진행 보고서: Claude Docs(https://claude.ai/artifact/8P2Y734EGU6JNsmetRKANJ) + 워드(`퉁(Toong)_3주차_진행보고서_202130112_남궁연제.docx`). 메뉴판은 "제외 고려 중"으로 적혀 있음.
+- 5주차 진행 보고서: Claude Docs(https://claude.ai/artifact/9pLR54aN4MT1a8G56CcHH1). 한 일만 적고 할 일·실기기 테스트 필요 같은 내용은 넣지 않음(사용자 요청).
 - 문서 규칙: 날짜 대신 "202130112 남궁연제", 워드로도 요청함.
 
 ## 8. 작업 방식 (사용자 선호)
