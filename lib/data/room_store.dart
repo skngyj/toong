@@ -71,6 +71,10 @@ abstract class RoomStore {
   /// 자기가 추가한 지출을 다룬다. 추가한 사람(addedBy)은 저장소가 정한다.
   Future<Room> putExpense(Room room, Expense expense);
 
+  /// 지출 하나를 지운다. 고치기와 같은 규칙(방장은 모두, 허용된 방의 참여자는 자기 것만)이고
+  /// 얼린 방·완료된 방에서는 못 지운다. 지우는 것도 입력이라 30일 삭제 기한을 새로 센다.
+  Future<Room> deleteExpense(Room room, String expenseId);
+
   /// 방장이 새 방 코드를 만든다. 지금부터 [roomCodeLimit] 동안 쓸 수 있고 이전 코드는 바로 막힌다.
   Future<Room> renewCode(Room room);
 }
@@ -416,6 +420,35 @@ class LocalRoomStore implements RoomStore {
     at < 0 ? expenses.add(saved) : expenses[at] = saved;
     final updated = current.copyWith(
       expenses: expenses,
+      version: current.version + 1,
+      lastActivityAt: _now,
+    );
+    rooms[index] = updated;
+    await _write(rooms);
+    return updated;
+  }
+
+  @override
+  Future<Room> deleteExpense(Room room, String expenseId) async {
+    final rooms = await _all();
+    final index = rooms.indexWhere((r) => r.id == room.id);
+    if (index < 0) throw StateError(roomMissingMessage);
+    final current = _live(rooms[index]);
+    _editable(current);
+    final actor = await actorId();
+    if (current.actorMember(actor) == null) {
+      throw StateError('참여 중인 방만 지출을 지울 수 있어요.');
+    }
+    final prev = current.expenses.where((e) => e.id == expenseId).firstOrNull;
+    if (prev == null) throw StateError('이미 지워진 지출이에요.');
+    if (!current.canEditExpense(actor, prev)) {
+      throw StateError('다른 사람이 추가한 지출은 지울 수 없어요.');
+    }
+    final updated = current.copyWith(
+      expenses: [
+        for (final e in current.expenses)
+          if (e.id != expenseId) e,
+      ],
       version: current.version + 1,
       lastActivityAt: _now,
     );
@@ -791,6 +824,17 @@ class CloudRoomStore implements RoomStore {
       await client.rpc(
         'put_toong_expense',
         params: {'p_room_id': room.id, 'p_expense': expense.toJson()},
+      ),
+    );
+  }
+
+  @override
+  Future<Room> deleteExpense(Room room, String expenseId) async {
+    await _signIn();
+    return _room(
+      await client.rpc(
+        'delete_toong_expense',
+        params: {'p_room_id': room.id, 'p_expense_id': expenseId},
       ),
     );
   }
