@@ -29,12 +29,12 @@ void main() {
     store = LocalRoomStore(clock: () => now);
   });
 
-  test('입력 없이 48시간이 지나면 입장·수정·복제를 막고 목록에서 지운다', () async {
+  test('입력 없이 30일이 지나면 입장·수정·복제를 막고 목록에서 지운다', () async {
     final room = await store.createRoom('모임', '민수');
     expect(room.lastActivityAt, now);
-    expect(room.expiresAt, now.add(const Duration(hours: 48)));
+    expect(room.expiresAt, now.add(const Duration(days: 30)));
 
-    now = now.add(const Duration(hours: 47, minutes: 59));
+    now = now.add(const Duration(days: 29, hours: 23, minutes: 59));
     expect((await store.getRoom(room.id)).id, room.id);
     expect(await store.listRooms(), hasLength(1));
 
@@ -62,10 +62,10 @@ void main() {
     );
   });
 
-  test('입력은 48시간을 새로 세고, 열어 보기만 하면 그대로다', () async {
+  test('입력은 30일을 새로 세고, 열어 보기만 하면 그대로다', () async {
     final room = await store.createRoom('모임', '민수');
 
-    now = now.add(const Duration(hours: 40));
+    now = now.add(const Duration(days: 20));
     final viewed = await store.getRoom(room.id);
     await store.listRooms();
     expect(viewed.lastActivityAt, room.lastActivityAt);
@@ -75,7 +75,7 @@ void main() {
     );
     expect(saved.lastActivityAt, now);
 
-    now = now.add(const Duration(hours: 30));
+    now = now.add(const Duration(days: 15));
     // 방 코드는 1시간 뒤 만료되므로 방장이 새 코드를 만든다. 새 코드는 입력이 아니다.
     final renewed = await store.renewCode(saved);
     expect(renewed.lastActivityAt, saved.lastActivityAt);
@@ -92,19 +92,19 @@ void main() {
     );
 
     await prefs.setString('toong_actor_id', owner);
-    now = joined.lastActivityAt.add(const Duration(hours: 47));
+    now = joined.lastActivityAt.add(const Duration(days: 29));
     expect((await store.getRoom(room.id)).version, joined.version);
   });
 
-  test('복제본은 48시간을 새로 세고 원본이 삭제돼도 남는다', () async {
+  test('복제본은 30일을 새로 세고 원본이 삭제돼도 남는다', () async {
     final room = await store.createRoom('모임', '민수');
 
-    now = now.add(const Duration(hours: 47));
+    now = now.add(const Duration(days: 29));
     final copy = await store.cloneRoom(room);
     expect(copy.lastActivityAt, now);
     expect(copy.sourceRoomId, room.id);
 
-    now = now.add(const Duration(hours: 2));
+    now = now.add(const Duration(days: 2));
     final rooms = await store.listRooms();
     expect(rooms.map((r) => r.id), [copy.id]);
     await expectLater(
@@ -114,7 +114,7 @@ void main() {
     expect((await store.getRoom(copy.id)).sourceRoomId, room.id);
   });
 
-  test('마지막 입력 시각이 없던 이전 방은 지금부터 48시간을 센다', () async {
+  test('마지막 입력 시각이 없던 이전 방은 지금부터 30일을 센다', () async {
     final legacy = jsonEncode({
       'id': 'old-room',
       'code': 'OLDROOM',
@@ -140,7 +140,7 @@ void main() {
       contains('"last_activity_at"'),
     );
 
-    now = now.add(const Duration(hours: 48));
+    now = now.add(const Duration(days: 30));
     expect(await store.listRooms(), isEmpty);
   });
 
@@ -158,9 +158,9 @@ void main() {
     });
     expect(room.lastActivityAt, DateTime.utc(2026, 11, 8, 3, 0, 0, 123, 456));
     final at = DateTime.utc(2026, 11, 8, 4);
-    expect(formatRemaining(room.remainingAt(at)), '1일 23시간');
-    expect(room.isExpiredAt(DateTime.utc(2026, 11, 10, 3, 0, 1)), isTrue);
-    expect(room.remainingAt(DateTime.utc(2026, 11, 11)), Duration.zero);
+    expect(formatRemaining(room.remainingAt(at)), '29일 23시간');
+    expect(room.isExpiredAt(DateTime.utc(2026, 12, 8, 3, 0, 1)), isTrue);
+    expect(room.remainingAt(DateTime.utc(2026, 12, 9)), Duration.zero);
 
     expect(formatRemaining(const Duration(hours: 48)), '2일');
     expect(formatRemaining(const Duration(hours: 5, minutes: 20)), '5시간 20분');

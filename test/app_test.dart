@@ -16,14 +16,14 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(ToongApp(store: LocalRoomStore()));
     expect(find.text('복잡한 정산,\n퉁으로 끝.'), findsOneWidget);
-    expect(find.text('새방 만들기'), findsOneWidget);
+    expect(find.text('새 방 만들기'), findsOneWidget);
     expect(find.text('방 코드로 입장'), findsOneWidget);
     expect(find.text('참여중인 방 목록'), findsOneWidget);
-    await tester.tap(find.text('새방 만들기'));
+    await tester.tap(find.text('새 방 만들기'));
     await tester.pumpAndSettle();
     expect(find.text('게스트 이용 안내'), findsOneWidget);
     expect(find.textContaining('기기를 바꾸면'), findsOneWidget);
-    expect(find.textContaining('48시간 동안 입력이 없으면'), findsOneWidget);
+    expect(find.textContaining('30일 동안 입력이 없으면'), findsOneWidget);
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
     expect(find.byType(TextFormField), findsNWidgets(2));
@@ -32,7 +32,7 @@ void main() {
   testWidgets('방 생성부터 수동 지출 정산까지 진행된다', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(ToongApp(store: LocalRoomStore()));
-    await tester.tap(find.text('새방 만들기'));
+    await tester.tap(find.text('새 방 만들기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
@@ -41,8 +41,8 @@ void main() {
     await tester.tap(find.text('방 만들기'));
     await tester.pumpAndSettle();
     expect(find.text('저녁 모임'), findsOneWidget);
-    expect(find.text('삭제까지 1일 23시간'), findsOneWidget);
-    expect(find.textContaining('48시간 동안 입력이 없으면'), findsOneWidget);
+    expect(find.text('삭제까지 29일 23시간'), findsOneWidget);
+    expect(find.textContaining('30일 동안 입력이 없으면'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('지출 추가'),
       200,
@@ -76,7 +76,7 @@ void main() {
 
   /// 방을 만들고 10,000원 지출 하나를 넣은 방 화면까지 간다.
   Future<void> roomWithExpense(WidgetTester tester) async {
-    await tester.tap(find.text('새방 만들기'));
+    await tester.tap(find.text('새 방 만들기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
@@ -115,16 +115,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('방장이 방을 연장하고 얼렸다 녹일 수 있다', (tester) async {
+  testWidgets('방장이 방을 얼렸다 녹일 수 있다', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(ToongApp(store: LocalRoomStore()));
     await roomWithExpense(tester);
     await tester.drag(find.byType(ListView).last, const Offset(0, 2000));
     await tester.pumpAndSettle();
-
-    await tester.tap(find.text('연장 (3회 남음)'));
-    await tester.pumpAndSettle();
-    expect(find.text('연장 (2회 남음)'), findsOneWidget);
 
     await tester.tap(find.text('얼리기'));
     await tester.pumpAndSettle();
@@ -142,7 +138,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('얼린 방'), findsNothing);
     expect(tester.widget<IceBox>(find.byType(IceBox)).frozen, isFalse);
-    expect(find.text('연장 (2회 남음)'), findsOneWidget);
+    expect(find.text('녹이기'), findsNothing);
+    expect(find.text('얼리기'), findsOneWidget);
   });
 
   testWidgets('정산을 완료하면 기록이 기기에 남고 목록에서 볼 수 있다', (tester) async {
@@ -229,7 +226,7 @@ void main() {
     await tester.tap(find.text('입장하기'));
     await tester.pumpAndSettle();
     expect(find.text('친구 방'), findsOneWidget);
-    expect(find.text('방 링크 복사'), findsOneWidget);
+    expect(find.text('공유'), findsOneWidget);
 
     // 이미 참여한 방의 링크는 안내 없이 바로 방을 연다.
     await tester.pageBack();
@@ -243,7 +240,7 @@ void main() {
   testWidgets('취소는 왼쪽(빨강), 확인은 오른쪽(밝은 초록)에 같은 크기로 있다', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(ToongApp(store: LocalRoomStore()));
-    await tester.tap(find.text('새방 만들기'));
+    await tester.tap(find.text('새 방 만들기'));
     await tester.pumpAndSettle();
     final cancel = find.widgetWithText(FilledButton, '취소');
     final ok = find.widgetWithText(FilledButton, '확인');

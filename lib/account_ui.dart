@@ -132,6 +132,32 @@ class AccountController {
 }
 
 class _AccountFieldsState extends State<AccountFields> {
+  /// 목록 안의 "은행", "증권사" 제목. 고를 수 없다.
+  static DropdownMenuItem<String> _sectionItem(String title) =>
+      DropdownMenuItem<String>(
+        enabled: false,
+        value: '#$title',
+        child: Text(
+          title,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+            color: toongSub,
+          ),
+        ),
+      );
+
+  static DropdownMenuItem<String> _bankItem(Bank b) => DropdownMenuItem(
+    value: b.code,
+    child: Row(
+      children: [
+        BankLogo(asset: bankLogo(b.code), name: b.name),
+        const SizedBox(width: 10),
+        Expanded(child: Text(b.name, overflow: TextOverflow.ellipsis)),
+      ],
+    ),
+  );
+
   AccountController get c => widget.controller;
 
   @override
@@ -142,21 +168,12 @@ class _AccountFieldsState extends State<AccountFields> {
       DropdownButtonFormField<String>(
         initialValue: c.bank,
         isExpanded: true,
-        decoration: const InputDecoration(labelText: '은행'),
+        decoration: const InputDecoration(labelText: '은행·증권사'),
         items: [
-          for (final b in banks)
-            DropdownMenuItem(
-              value: b.code,
-              child: Row(
-                children: [
-                  BankLogo(asset: bankLogo(b.code), name: b.name),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(b.name, overflow: TextOverflow.ellipsis),
-                  ),
-                ],
-              ),
-            ),
+          _sectionItem('은행'),
+          for (final b in banks) _bankItem(b),
+          _sectionItem('증권사'),
+          for (final b in securities) _bankItem(b),
         ],
         onChanged: (value) => setState(() => c.bank = value),
       ),

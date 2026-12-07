@@ -38,13 +38,10 @@ abstract class RoomStore {
   Future<Room> cloneRoom(Room source);
   Future<Room> linkMember(Room room, String historicalId, String joinedId);
 
-  /// 남은 시간을 48시간으로 되돌린다. 방 하나당 [roomExtendLimit]회, 방장만.
-  Future<Room> extendRoom(Room room);
-
-  /// 방을 얼려 삭제 시간을 멈춘다. 동시에 [roomFreezeSlots]개, 방장만.
+  /// 방을 얼린다. 녹일 때까지 누구도 지출을 넣거나 고칠 수 없다. 방장만.
   Future<Room> freezeRoom(Room room);
 
-  /// 얼린 방을 녹인다. 그때부터 48시간을 다시 센다.
+  /// 얼린 방을 녹인다. 다시 입력할 수 있다.
   Future<Room> thawRoom(Room room);
 
   /// 정산을 완료한다. 방은 [roomCompletedLimit] 뒤 삭제된다.
@@ -135,29 +132,10 @@ class LocalRoomStore implements RoomStore {
   }
 
   @override
-  Future<Room> extendRoom(Room room) => _ownerUpdate(room, (current, _, _) {
+  Future<Room> freezeRoom(Room room) => _ownerUpdate(room, (current, _, _) {
     _editable(current);
-    if (current.extendsLeft <= 0) {
-      throw StateError('이 방은 더 연장할 수 없어요. (최대 $roomExtendLimit회)');
-    }
-    return current.copyWith(
-      lastActivityAt: _now,
-      extendCount: current.extendCount + 1,
-    );
+    return current.copyWith(frozenAt: _now, lastActivityAt: _now);
   });
-
-  @override
-  Future<Room> freezeRoom(Room room) =>
-      _ownerUpdate(room, (current, all, actor) {
-        _editable(current);
-        final frozen = all.where(
-          (r) => r.isFrozen && r.owns(actor) && !r.isExpiredAt(_now),
-        );
-        if (frozen.length >= roomFreezeSlots) {
-          throw StateError('방은 동시에 $roomFreezeSlots개까지만 얼릴 수 있어요.');
-        }
-        return current.copyWith(frozenAt: _now);
-      });
 
   @override
   Future<Room> thawRoom(Room room) => _ownerUpdate(room, (current, _, _) {
@@ -742,9 +720,6 @@ class CloudRoomStore implements RoomStore {
     await _signIn();
     return _room(await client.rpc(function, params: {'p_room_id': room.id}));
   }
-
-  @override
-  Future<Room> extendRoom(Room room) => _roomAction('extend_toong_room', room);
 
   @override
   Future<Room> freezeRoom(Room room) => _roomAction('freeze_toong_room', room);

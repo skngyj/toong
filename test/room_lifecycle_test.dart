@@ -35,64 +35,35 @@ void main() {
     store = LocalRoomStore(clock: () => now);
   });
 
-  group('방 연장', () {
-    test('남은 시간을 48시간으로 되돌리고 3회까지만 된다', () async {
+  group('30일 삭제', () {
+    test('입력이 없으면 30일 뒤 삭제되고, 입력하면 다시 센다', () async {
       var room = await store.createRoom('모임', '민수');
-      for (var i = 1; i <= roomExtendLimit; i++) {
-        now = now.add(const Duration(hours: 40));
-        room = await store.extendRoom(room);
-        expect(room.extendCount, i);
-        expect(room.remainingAt(now), roomInactiveLimit);
-      }
-      expect(room.extendsLeft, 0);
-      await expectLater(
-        store.extendRoom(room),
-        throwsMessage(contains('더 연장할 수 없어요')),
+      expect(room.expiresAt, now.add(const Duration(days: 30)));
+      now = now.add(const Duration(days: 29));
+      room = await store.saveRoom(
+        room.copyWith(expenses: [meal(room.ownerMemberId)]),
       );
-      now = now.add(const Duration(hours: 48));
+      expect(room.remainingAt(now), roomInactiveLimit);
+      now = now.add(roomInactiveLimit);
       await expectLater(
         store.getRoom(room.id),
         throwsMessage(roomExpiredMessage),
       );
-    });
-
-    test('방장이 아니면 연장할 수 없고, 지출 저장은 연장 횟수를 바꾸지 못한다', () async {
-      final room = await store.createRoom('모임', '민수');
-      final owner = prefs.getString('toong_actor_id')!;
-      await prefs.setString('toong_actor_id', 'friend');
-      final joined = await store.joinRoom(room.code, '지수');
-      await expectLater(
-        store.extendRoom(joined),
-        throwsMessage('방장만 할 수 있어요.'),
-      );
-      await prefs.setString('toong_actor_id', owner);
-      final extended = await store.extendRoom(joined);
-      final saved = await store.saveRoom(
-        // 기기에서 오래된 상태(연장 0회)로 저장해도 저장된 횟수가 유지된다.
-        joined.copyWith(
-          version: extended.version,
-          expenses: [meal(room.ownerMemberId)],
-        ),
-      );
-      expect(saved.extendCount, 1);
+      expect(await store.listRooms(), isEmpty);
     });
   });
 
   group('방 얼리기', () {
-    test('얼리면 48시간이 지나도 남고 입력이 막히며, 녹이면 48시간을 다시 센다', () async {
+    test('얼리면 녹일 때까지 누구도 입력·입장할 수 없고, 녹이면 다시 된다', () async {
       final room = await store.createRoom('모임', '민수');
+      now = now.add(const Duration(days: 3));
       final frozen = await store.freezeRoom(room);
       expect(frozen.isFrozen, isTrue);
-      expect(frozen.expiresAt, now.add(roomFreezeLimit));
+      // 얼린 것도 입력으로 쳐서 30일을 다시 센다.
+      expect(frozen.expiresAt, now.add(roomInactiveLimit));
 
-      now = now.add(const Duration(days: 5));
-      expect(await store.listRooms(), hasLength(1));
       await expectLater(
         store.saveRoom(frozen.copyWith(expenses: [meal(room.ownerMemberId)])),
-        throwsMessage(roomFrozenMessage),
-      );
-      await expectLater(
-        store.extendRoom(frozen),
         throwsMessage(roomFrozenMessage),
       );
       final owner = prefs.getString('toong_actor_id')!;
@@ -105,33 +76,28 @@ void main() {
 
       final thawed = await store.thawRoom(frozen);
       expect(thawed.isFrozen, isFalse);
-      expect(thawed.remainingAt(now), roomInactiveLimit);
       final saved = await store.saveRoom(
         thawed.copyWith(expenses: [meal(room.ownerMemberId)]),
       );
       expect(saved.total, 10000);
     });
 
-    test('얼린 지 7일이 지나면 삭제된다', () async {
+    test('얼려도 30일 동안 녹이지 않으면 삭제된다', () async {
       final frozen = await store.freezeRoom(await store.createRoom('모임', '민수'));
-      now = now.add(roomFreezeLimit);
+      now = now.add(roomInactiveLimit);
       await expectLater(
         store.thawRoom(frozen),
         throwsMessage(roomExpiredMessage),
       );
-      expect(await store.listRooms(), isEmpty);
     });
 
-    test('동시에 2개까지만 얼릴 수 있고, 녹이면 자리가 난다', () async {
-      final a = await store.freezeRoom(await store.createRoom('하나', '민수'));
-      await store.freezeRoom(await store.createRoom('둘', '민수'));
-      final c = await store.createRoom('셋', '민수');
-      await expectLater(
-        store.freezeRoom(c),
-        throwsMessage(contains('$roomFreezeSlots개까지만')),
-      );
-      await store.thawRoom(a);
-      expect((await store.freezeRoom(c)).isFrozen, isTrue);
+    test('얼릴 수 있는 방 수에 제한이 없다', () async {
+      for (final name in ['하나', '둘', '셋', '넷']) {
+        final frozen = await store.freezeRoom(
+          await store.createRoom(name, '민수'),
+        );
+        expect(frozen.isFrozen, isTrue);
+      }
     });
   });
 
@@ -174,10 +140,6 @@ void main() {
 
       await expectLater(
         store.saveRoom(done.copyWith(expenses: [])),
-        throwsMessage(roomCompletedMessage),
-      );
-      await expectLater(
-        store.extendRoom(done),
         throwsMessage(roomCompletedMessage),
       );
       await expectLater(

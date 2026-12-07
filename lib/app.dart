@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
@@ -18,6 +19,7 @@ import 'domain/models.dart';
 import 'domain/receipt.dart';
 import 'domain/record.dart';
 import 'domain/settlement.dart';
+import 'domain/split.dart';
 import 'fun.dart';
 import 'freeze_effect.dart';
 import 'ledger_page.dart';
@@ -241,6 +243,105 @@ Widget dialogButtons(
   ],
 );
 
+/// 항목을 몇 인분씩 나눌지 묻는다. 전체 수량과 따로 떼어 낼 수량을 돌려준다. 취소하면 null.
+Future<({int total, int part})?> askSplit(
+  BuildContext context, {
+  required String base,
+  required int quantity,
+  required int amount,
+}) async {
+  final total = TextEditingController(text: quantity >= 2 ? '$quantity' : '');
+  final part = TextEditingController();
+  ({int total, int part})? read() {
+    final t = int.tryParse(total.text);
+    final p = int.tryParse(part.text);
+    if (t == null || p == null || t < 2 || t > 999 || p < 1 || p >= t) {
+      return null;
+    }
+    return (total: t, part: p);
+  }
+
+  final result = await showDialog<({int total, int part})>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) {
+        final value = read();
+        final preview = value == null
+            ? null
+            : splitAmount(amount, value.part, value.total);
+        return AlertDialog(
+          title: const Text('몇 인분씩 나눌까요?'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '‘$base’ ${money(amount)}을 두 항목으로 나눠요. 먹은 사람이 다르면 '
+                  '각 항목에서 따로 고를 수 있어요.',
+                  style: const TextStyle(fontSize: 13, color: toongSub),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: total,
+                  autofocus: quantity < 2,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: '전체 수량',
+                    hintText: '예: 7',
+                    suffixText: '인분',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: part,
+                  autofocus: quantity >= 2,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: '따로 나눌 수량',
+                    hintText: '예: 4',
+                    suffixText: '인분',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (value != null && preview != null)
+                  Text(
+                    '${withQuantity(base, value.part)} · ${money(preview.part)}\n'
+                    '${withQuantity(base, value.total - value.part)} · ${money(preview.rest)}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  )
+                else
+                  const Text(
+                    '따로 나눌 수량은 1 이상, 전체 수량보다 적게 적어주세요.',
+                    style: TextStyle(fontSize: 12.5, color: toongSub),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            dialogButtons(
+              context,
+              cancelValue: null,
+              canConfirm: value != null,
+              confirmValue: read,
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  // 창이 닫히는 애니메이션 동안 입력 칸이 아직 그려지므로, 그 뒤에 정리한다.
+  Future.delayed(const Duration(seconds: 1), () {
+    total.dispose();
+    part.dispose();
+  });
+  return result;
+}
+
 /// 영수증 총액을 읽지 못했을 때 "결제 금액 총액이 ○원이 맞습니까?"를 묻는다.
 /// 맞으면 그 금액을, 아니면 직접 입력받은 금액을 돌려준다. 입력을 취소하면 null.
 Future<int?> askReceiptTotal(BuildContext context, int guess) async {
@@ -439,6 +540,21 @@ Future<void> showFailure(BuildContext context, Object error) async {
       ],
     ),
   );
+}
+
+/// 카톡 등 다른 앱으로 글을 보내는 공유 창을 띄운다. 위젯 테스트에서 바꿔 끼운다.
+Future<void> Function(String text, {String? subject}) shareText =
+    (text, {subject}) async {
+      await SharePlus.instance.share(ShareParams(text: text, subject: subject));
+    };
+
+/// 방 초대 글: 방 이름, 방 코드, 링크, 코드를 쓸 수 있는 남은 시간.
+String inviteText(Room room, {required Duration codeLeft}) {
+  final left = codeRemainingLabel(codeLeft).replaceAll(' 남음', '');
+  return '「${room.name}」 정산방에 들어와요!\n'
+      '방 코드: ${room.code}\n'
+      '링크: ${roomLink(room.code)}\n'
+      '퉁 앱에서 방 코드로 입장하거나 링크를 눌러주세요. 코드는 $left 동안 쓸 수 있어요.';
 }
 
 /// 저장된 닉네임으로 바로 들어갈지 묻는다.
@@ -649,7 +765,7 @@ class _HomePageState extends State<HomePage> {
                   if (!await guestNotice(context) || !context.mounted) return;
                   push(EntryPage(store: store, creating: true));
                 },
-                child: const Text('새방 만들기'),
+                child: const Text('새 방 만들기'),
               ),
             ),
             const SizedBox(height: 12),
@@ -861,7 +977,7 @@ class _EntryPageState extends State<EntryPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.creating ? '새방 만들기' : '방 코드로 입장')),
+    appBar: AppBar(title: Text(widget.creating ? '새 방 만들기' : '방 코드로 입장')),
     body: Form(
       key: form,
       child: ListView(
@@ -1422,9 +1538,8 @@ class _RoomPageState extends State<RoomPage> {
   Future<void> freeze() async {
     if (!await confirm(
       '방을 얼릴까요?',
-      '얼린 동안에는 삭제 시간이 멈추고, 지출 입력과 새 참여자 입장도 멈춰요. '
-          '얼린 방은 ${roomFreezeLimit.inDays}일 안에 녹이지 않으면 삭제됩니다. '
-          '방은 동시에 $roomFreezeSlots개까지 얼릴 수 있어요.',
+      '녹일 때까지 누구도 지출을 넣거나 고칠 수 없고, 새 참여자도 들어올 수 없어요. '
+          '정산 결과와 송금 완료 표시는 그대로 볼 수 있어요. 방장은 언제든 녹일 수 있어요.',
     )) {
       return;
     }
@@ -1528,17 +1643,11 @@ class _RoomPageState extends State<RoomPage> {
                 _ExpiryCard(
                   room: r,
                   now: now,
-                  onExtend: owner && r.extendsLeft > 0
-                      ? () => act(
-                          widget.store.extendRoom,
-                          '남은 시간을 ${roomInactiveLimit.inHours}시간으로 되돌렸어요.',
-                        )
-                      : null,
                   onFreeze: owner ? freeze : null,
                   onThaw: manager && r.isFrozen && !r.isCompleted
                       ? () => act(
                           widget.store.thawRoom,
-                          '방을 녹였어요. 지금부터 ${roomInactiveLimit.inHours}시간을 다시 셉니다.',
+                          '방을 녹였어요. 다시 지출을 넣을 수 있어요.',
                         )
                       : null,
                 ),
@@ -1666,8 +1775,13 @@ class _RoomPageState extends State<RoomPage> {
                 if (editable && r.canAddExpense(actor!))
                   Pressable(
                     child: OutlinedButton.icon(
-                      onPressed: () =>
-                          open(ExpensePage(store: widget.store, room: r)),
+                      onPressed: () => open(
+                        ExpensePage(
+                          store: widget.store,
+                          room: r,
+                          me: actor == null ? null : r.actorMember(actor!)?.id,
+                        ),
+                      ),
                       icon: const Icon(Icons.add),
                       label: const Text('지출 추가'),
                     ),
@@ -1871,13 +1985,12 @@ class _RoomCodeCard extends StatelessWidget {
               children: [
                 if (active)
                   TextButton.icon(
-                    onPressed: () => copy(
-                      context,
-                      roomLink(r.code),
-                      '방 링크를 복사했어요. ${codeRemainingLabel(r.codeLeftAt(now)).replaceAll(' 남음', '')} 안에 보내면 링크로 바로 들어올 수 있어요.',
+                    onPressed: () => shareText(
+                      inviteText(r, codeLeft: r.codeLeftAt(now)),
+                      subject: '퉁 정산방 초대',
                     ),
-                    icon: const Icon(Icons.link),
-                    label: const Text('방 링크 복사'),
+                    icon: const Icon(Icons.share),
+                    label: const Text('공유'),
                   ),
                 if (open && onRenew != null)
                   TextButton.icon(
@@ -1898,7 +2011,6 @@ class _ExpiryCard extends StatelessWidget {
   const _ExpiryCard({
     required this.room,
     required this.now,
-    this.onExtend,
     this.onFreeze,
     this.onThaw,
   });
@@ -1906,7 +2018,6 @@ class _ExpiryCard extends StatelessWidget {
   final DateTime now;
 
   /// null이면 해당 버튼을 보여주지 않는다. 방장에게만 전달된다.
-  final VoidCallback? onExtend;
   final VoidCallback? onFreeze;
   final VoidCallback? onThaw;
 
@@ -1932,7 +2043,7 @@ class _ExpiryCard extends StatelessWidget {
       Room(isFrozen: true) => (
         Icons.ac_unit,
         '얼린 방 · $left',
-        '얼린 동안에는 입력할 수 없어요. ${roomFreezeLimit.inDays}일 안에 녹이지 않으면 삭제됩니다.',
+        '방장이 녹일 때까지 누구도 지출을 넣거나 고칠 수 없어요. $roomExpiryNotice',
       ),
       _ => (Icons.timer_outlined, left, roomExpiryNotice),
     };
@@ -1964,18 +2075,12 @@ class _ExpiryCard extends StatelessWidget {
                       body,
                       style: const TextStyle(fontSize: 13, color: toongSub),
                     ),
-                    if (onExtend != null || onFreeze != null || onThaw != null)
+                    if (onFreeze != null || onThaw != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Wrap(
                           spacing: 8,
                           children: [
-                            if (onExtend != null)
-                              OutlinedButton.icon(
-                                onPressed: onExtend,
-                                icon: const Icon(Icons.update, size: 18),
-                                label: Text('연장 (${room.extendsLeft}회 남음)'),
-                              ),
                             if (onFreeze != null)
                               OutlinedButton.icon(
                                 onPressed: onFreeze,
@@ -2065,10 +2170,14 @@ class ExpensePage extends StatefulWidget {
     required this.store,
     required this.room,
     this.original,
+    this.me,
   });
   final RoomStore store;
   final Room room;
   final Expense? original;
+
+  /// 지출을 입력하는 사람(이 기기)의 참여자 id. 새 지출의 결제자 기본값이다.
+  final String? me;
   @override
   State<ExpensePage> createState() => _ExpensePageState();
 }
@@ -2087,7 +2196,13 @@ class _ExpensePageState extends State<ExpensePage> {
   void initState() {
     super.initState();
     title = TextEditingController(text: widget.original?.title ?? '');
-    payerId = widget.original?.payerId ?? widget.room.ownerMemberId;
+    // 새 지출은 입력하는 사람이 낸 것으로 시작한다. 방에 없으면 방장.
+    final me = widget.me;
+    payerId =
+        widget.original?.payerId ??
+        (me != null && widget.room.members.any((m) => m.id == me)
+            ? me
+            : widget.room.ownerMemberId);
     if (widget.original != null) {
       for (final item in widget.original!.items) {
         items.add(
@@ -2379,6 +2494,54 @@ class _ExpensePageState extends State<ExpensePage> {
     ),
   );
 
+  /// 항목을 몇 인분씩 두 항목으로 나눈다. 예: 치킨 7마리 중 4마리는 먼저 온 두 명,
+  /// 3마리는 나중에 온 세 명이 먹었으면 "치킨 ×4"와 "치킨 ×3"으로 나눠 각자 사람을 고른다.
+  Future<void> split(int index) async {
+    final item = items[index];
+    final amount = int.tryParse(item.amount.text.replaceAll(',', '').trim());
+    if (amount == null || amount < 2) {
+      return revealAndExplain(
+        context,
+        item.amount,
+        () => showFailure(context, StateError('나누려면 항목 금액을 먼저 입력해주세요.')),
+      );
+    }
+    final parsed = parseQuantity(item.name.text);
+    final answer = await askSplit(
+      context,
+      base: parsed.base.isEmpty ? '항목 ${index + 1}' : parsed.base,
+      quantity: parsed.quantity,
+      amount: amount,
+    );
+    if (answer == null || !mounted) return;
+    final (:total, :part) = answer;
+    final amounts = splitAmount(amount, part, total);
+    final base = parsed.base;
+    setState(() {
+      item.name.text = withQuantity(base, part);
+      item.amount.text = '${amounts.part}';
+      item.amountGuessed = false;
+      item.remainderMemberId = null;
+      items.insert(
+        index + 1,
+        _ItemDraft(
+          id: newId(),
+          name: withQuantity(base, total - part),
+          amount: amounts.rest,
+          memberIds: {...item.memberIds},
+        ),
+      );
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '${withQuantity(base, part)}와 ${withQuantity(base, total - part)}로 나눴어요. '
+          '각 항목에서 먹은 사람을 골라주세요.',
+        ),
+      ),
+    );
+  }
+
   Widget _itemCard(int index) {
     final item = items[index];
     return Card(
@@ -2395,6 +2558,11 @@ class _ExpensePageState extends State<ExpensePage> {
                     '항목 ${index + 1}',
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
+                ),
+                TextButton.icon(
+                  onPressed: () => split(index),
+                  icon: const Icon(Icons.call_split, size: 18),
+                  label: const Text('나누기'),
                 ),
                 IconButton(
                   icon: const Icon(Icons.delete_outline),

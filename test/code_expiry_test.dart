@@ -119,7 +119,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byTooltip('입장 QR 보기'), findsNothing);
-    expect(find.text('방 링크 복사'), findsNothing);
+    expect(find.text('공유'), findsNothing);
 
     await tester.tap(find.text('새 코드 만들기'));
     await tester.pumpAndSettle();
@@ -128,7 +128,18 @@ void main() {
     expect(find.text(renewed.code), findsOneWidget);
     expect(find.textContaining('분 남음'), findsOneWidget);
     expect(find.byTooltip('입장 QR 보기'), findsOneWidget);
-    expect(find.text('방 링크 복사'), findsOneWidget);
+    expect(find.text('공유'), findsOneWidget);
+
+    // 공유를 누르면 방 이름·코드·링크가 든 초대 글을 보낸다.
+    final shared = <String>[];
+    final original = shareText;
+    addTearDown(() => shareText = original);
+    shareText = (text, {subject}) async => shared.add(text);
+    await tester.tap(find.text('공유'));
+    await tester.pumpAndSettle();
+    expect(shared.single, contains('「금요일 모임」'));
+    expect(shared.single, contains('방 코드: ${renewed.code}'));
+    expect(shared.single, contains(roomLink(renewed.code)));
 
     // 아직 쓸 수 있는 코드를 바꾸려 하면 한 번 묻는다.
     await tester.tap(find.text('새 코드 만들기'));

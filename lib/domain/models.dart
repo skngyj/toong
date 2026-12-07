@@ -3,26 +3,18 @@ import 'dart:convert';
 import 'bank.dart';
 import 'draw.dart';
 
-/// 정산을 완료하지 않은 방은 마지막 입력 후 이 시간이 지나면 삭제된다.
-const roomInactiveLimit = Duration(hours: 48);
-
-/// 방 하나를 연장할 수 있는 횟수. 연장하면 남은 시간이 48시간으로 돌아간다.
-const roomExtendLimit = 3;
-
-/// 얼린 방은 삭제 시간이 멈추지만, 얼린 뒤 이 기간이 지나면 삭제된다.
-const roomFreezeLimit = Duration(days: 7);
-
-/// 한 사람이 동시에 얼려 둘 수 있는 방 수.
-const roomFreezeSlots = 2;
+/// 정산을 완료하지 않은 방은 마지막 입력 후 이 기간 동안 입력이 없으면 삭제된다.
+/// 얼리고 녹이는 것도 입력으로 친다.
+const roomInactiveLimit = Duration(days: 30);
 
 /// 정산을 완료한 방은 이 시간이 지나면 삭제된다. 기록은 각자 기기에 남는다.
 const roomCompletedLimit = Duration(hours: 12);
 
 const roomFrozenMessage = '얼린 방입니다. 방장이 녹인 뒤에 입력할 수 있어요.';
 const roomCompletedMessage = '정산이 완료된 방입니다. 고치려면 정산을 복제해주세요.';
-const roomExpiredMessage = '48시간 동안 입력이 없어 삭제된 방입니다.';
-const roomMissingMessage = '방을 찾을 수 없어요. 48시간 동안 입력이 없어 삭제되었을 수 있습니다.';
-const roomExpiryNotice = '정산을 완료하지 않고 48시간 동안 입력이 없으면 방이 삭제됩니다.';
+const roomExpiredMessage = '30일 동안 입력이 없어 삭제된 방입니다.';
+const roomMissingMessage = '방을 찾을 수 없어요. 30일 동안 입력이 없어 삭제되었을 수 있습니다.';
+const roomExpiryNotice = '정산을 완료하지 않고 30일 동안 입력이 없으면 방이 삭제됩니다.';
 
 /// 방 코드(와 방 링크·QR)는 만든 뒤 이 시간 동안만 새 참여자가 쓸 수 있다.
 /// 방장이 새 코드를 만들면 다시 시작되고 이전 코드는 바로 쓸 수 없다.
@@ -348,12 +340,10 @@ class Room {
 
   bool get isFrozen => frozenAt != null;
   bool get isCompleted => completedAt != null;
-  int get extendsLeft => roomExtendLimit - extendCount;
 
-  /// 방이 삭제되는 시각. 완료 12시간 뒤, 얼린 지 7일 뒤, 그 외에는 마지막 입력 48시간 뒤.
+  /// 방이 삭제되는 시각. 완료 12시간 뒤, 그 외에는 마지막 입력 30일 뒤(얼려도 같다).
   DateTime get expiresAt =>
       completedAt?.add(roomCompletedLimit) ??
-      frozenAt?.add(roomFreezeLimit) ??
       lastActivityAt.add(roomInactiveLimit);
   bool isExpiredAt(DateTime now) => !now.isBefore(expiresAt);
   Duration remainingAt(DateTime now) {

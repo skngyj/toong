@@ -50,7 +50,7 @@ void main() {
     homeClock = () => DateTime(2026, 11, 27, 8);
     addTearDown(() => homeClock = DateTime.now);
     await tester.pumpWidget(ToongApp(store: LocalRoomStore()));
-    await tester.tap(find.text('새방 만들기'));
+    await tester.tap(find.text('새 방 만들기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
