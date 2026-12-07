@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'domain/models.dart';
+import 'domain/record.dart';
 import 'domain/settlement.dart';
 import 'fun.dart';
 import 'theme.dart';
@@ -454,6 +456,82 @@ Future<bool> saveReceiptImage(
   }
 }
 
+/// 영수증 PNG를 카톡 등 다른 앱으로 보내는 공유 창을 띄운다. 위젯 테스트에서 바꿔 끼운다.
+Future<void> Function(Uint8List png, String name) shareImage =
+    (png, name) async {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(png, mimeType: 'image/png', name: '$name.png'),
+          ],
+          fileNameOverrides: ['$name.png'],
+        ),
+      );
+    };
+
+/// 카톡 등 다른 앱으로 글을 보내는 공유 창을 띄운다. 위젯 테스트에서 바꿔 끼운다.
+Future<void> Function(String text, {String? subject}) shareText =
+    (text, {subject}) async {
+      await SharePlus.instance.share(ShareParams(text: text, subject: subject));
+    };
+
+/// 정산 기록을 이미지로 보낼지 글로 보낼지 고르게 한 뒤 공유한다.
+///
+/// 카톡은 이미지와 글을 함께 보내면 글을 빼먹는 경우가 많아 둘을 나눠 고르게 한다.
+Future<void> shareReceipt(
+  BuildContext context, {
+  required GlobalKey<CapturableReceiptState> receipt,
+  required String name,
+  required String text,
+  required String subject,
+}) async {
+  final kind = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(
+              '정산 기록 공유',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.image_outlined),
+            title: const Text('이미지로 공유'),
+            subtitle: const Text('영수증 그림 그대로 보내요.'),
+            onTap: () => Navigator.pop(context, 'image'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.notes),
+            title: const Text('글로 공유'),
+            subtitle: const Text('지출과 송금 내역을 글자로 보내요.'),
+            onTap: () => Navigator.pop(context, 'text'),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+  if (kind == null || !context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    if (kind == 'image') {
+      final png = await receipt.currentState!.capture();
+      await shareImage(png, name);
+    } else {
+      await shareText(text, subject: subject);
+    }
+  } catch (_) {
+    messenger.showSnackBar(
+      const SnackBar(content: Text('공유하지 못했어요. 다시 시도해주세요.')),
+    );
+  }
+}
+
 /// 사진 앱에 저장할 파일 이름. 예: 퉁_금요일모임_20261126
 String receiptFileName(String roomName, DateTime time) {
   final t = time.toLocal();
@@ -503,6 +581,17 @@ class _PrintReceiptPageState extends State<PrintReceiptPage>
     );
     if (mounted) setState(() => saving = false);
   }
+
+  Future<void> share() => shareReceipt(
+    context,
+    receipt: receipt,
+    name: receiptFileName(
+      widget.room.name,
+      widget.room.completedAt ?? widget.room.lastActivityAt,
+    ),
+    text: buildRecordText(widget.room),
+    subject: '[퉁 정산 기록] ${widget.room.name}',
+  );
 
   @override
   void initState() {
@@ -601,13 +690,30 @@ class _PrintReceiptPageState extends State<PrintReceiptPage>
                             style: TextStyle(color: toongSub, fontSize: 13),
                           ),
                           const SizedBox(height: 12),
-                          OutlinedButton.icon(
-                            onPressed: saving ? null : saveImage,
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(double.infinity, 50),
-                            ),
-                            icon: const Icon(Icons.download_outlined),
-                            label: Text(saving ? '저장 중…' : '영수증 이미지 저장'),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: saving ? null : saveImage,
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 50),
+                                  ),
+                                  icon: const Icon(Icons.download_outlined),
+                                  label: Text(saving ? '저장 중…' : '이미지 저장'),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: share,
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 50),
+                                  ),
+                                  icon: const Icon(Icons.share_outlined),
+                                  label: const Text('공유'),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 10),
                           FilledButton(
