@@ -120,6 +120,6 @@ flutter test
 node --experimental-strip-types --test supabase/functions/scan-receipt/receipt.test.ts
 ```
 
-Android 실행·APK 빌드에는 Android SDK가 필요합니다. 이 저장소에는 Android와 iOS 프로젝트가 생성되어 있지만, iOS 빌드에는 macOS/Xcode가 필요합니다. 앱 식별자와 아이콘은 배포 전에 정해야 합니다.
+Android 실행·APK 빌드에는 Android SDK가 필요합니다. 이 앱은 Android만 지원합니다. iOS 프로젝트 파일은 생성되어 있지만 macOS/Xcode 환경이 없어 빌드·검증하지 않았습니다.
 
 Supabase 익명 인증은 로그인 화면 없이 사용자별 세션을 발급합니다. 게스트가 앱을 삭제하거나 기기를 바꾸면 이전 세션으로 다시 로그인할 수 없습니다. 앱은 방 생성·입장 전에 이 점을 안내합니다.
