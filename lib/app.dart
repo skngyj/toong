@@ -555,16 +555,46 @@ String inviteText(Room room, {required Duration codeLeft}) {
       '링크를 누르면 퉁 앱이 열려요. 앱이 없으면 링크에서 받을 수 있어요. 코드는 $left 동안 쓸 수 있어요.';
 }
 
-/// 처음 방에 들어갈 때 한 번만 알림 권한을 묻는다(방 삭제 전 알림용, Android 13 이상).
-Future<void> askRoomAlertPermission() async {
+/// 이 앱의 알림이 켜져 있는지. 알 수 없으면(테스트·지원 안 하는 기기) null.
+Future<bool?> notificationsOn() async {
   try {
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool('toong_room_alert_asked') ?? false) return;
-    await prefs.setBool('toong_room_alert_asked', true);
+    return await reminders.enabled();
+  } catch (error) {
+    debugPrint('notifications: $error');
+    return null;
+  }
+}
+
+/// 방 삭제 전 알림을 켤지 설명하고 권한을 묻는다. 켜졌으면 true.
+///
+/// Android는 권한 창을 두 번 거절하면 더 띄우지 않으므로, 그때는 설정에서 켜는 방법을 알려준다.
+Future<bool> askRoomAlerts(BuildContext context) async {
+  final accepted = await askConfirm(
+    context,
+    title: const Text('방 삭제 전에 알려드릴까요?'),
+    content: const Text(
+      '30일 동안 입력이 없어 방이 지워지기 3일 전과 하루 전에 알림을 보내요. '
+      '다음 화면에서 알림을 허용해주세요.',
+    ),
+  );
+  if (!accepted || !context.mounted) return false;
+  final messenger = ScaffoldMessenger.of(context);
+  try {
     await reminders.requestPermission();
   } catch (error) {
     debugPrint('room alert permission: $error');
   }
+  final on = await notificationsOn() ?? false;
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        on
+            ? '알림을 켰어요. 방이 지워지기 전에 알려드릴게요.'
+            : '알림이 꺼져 있어요. 휴대폰 설정 > 애플리케이션 > 퉁 > 알림에서 켜주세요.',
+      ),
+    ),
+  );
+  return on;
 }
 
 /// 저장된 닉네임으로 바로 들어갈지 묻는다.
@@ -971,7 +1001,6 @@ class _EntryPageState extends State<EntryPage> {
             );
       if (room == null) return;
       unawaited(roomAlerts.update(room));
-      unawaited(askRoomAlertPermission());
       if (myAccount != null) await registerAccount(room, myAccount);
       await NicknameStore().save(nickname.text);
       if (!mounted) return;
@@ -1373,10 +1402,13 @@ class _RoomPageState extends State<RoomPage> {
   /// 이 기기에서 방장이 완료를 누르는 중이면 true. 그때는 완료 알림 대신 직접 영수증을 띄운다.
   bool completing = false;
 
+  /// 알림이 켜져 있는지. 꺼져 있으면(false) 방 화면에 `알림 켜기`를 보여준다.
+  bool? alertsOn;
+
   @override
   void initState() {
     super.initState();
-    refresh();
+    refresh().then((_) => checkAlerts());
     // 삭제까지 남은 시간 표시를 갱신한다.
     ticker = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
@@ -1430,6 +1462,25 @@ class _RoomPageState extends State<RoomPage> {
         if (!silent) await showFailure(context, error);
       }
     }
+  }
+
+  /// 알림이 꺼져 있으면 처음 한 번만 켤지 묻는다. 그 뒤로는 방 화면의 `알림 켜기`로 켠다.
+  Future<void> checkAlerts() async {
+    final on = await notificationsOn();
+    if (!mounted) return;
+    setState(() => alertsOn = on);
+    if (on != false || room == null || room!.isCompleted) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('toong_room_alert_asked') ?? false) return;
+    await prefs.setBool('toong_room_alert_asked', true);
+    if (mounted) await enableAlerts();
+  }
+
+  Future<void> enableAlerts() async {
+    final on = await askRoomAlerts(context);
+    if (!mounted) return;
+    setState(() => alertsOn = on);
+    if (on && room != null) unawaited(roomAlerts.update(room!));
   }
 
   Future<void> open(Widget page) async {
@@ -1688,6 +1739,18 @@ class _RoomPageState extends State<RoomPage> {
                         )
                       : null,
                 ),
+                if (alertsOn == false && !r.isCompleted)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: enableAlerts,
+                      icon: const Icon(
+                        Icons.notifications_off_outlined,
+                        size: 18,
+                      ),
+                      label: const Text('삭제 전 알림이 꺼져 있어요 · 알림 켜기'),
+                    ),
+                  ),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,

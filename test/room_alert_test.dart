@@ -7,6 +7,8 @@ import 'package:toong/domain/models.dart';
 import 'package:toong/domain/room_alert.dart';
 import 'package:toong/reminders.dart';
 
+import 'subscription_test.dart' show FakeReminders;
+
 Room room0({
   required DateTime last,
   DateTime? completed,
@@ -97,16 +99,7 @@ void main() {
     expect(roomAlertPayload('r1'), 'room:r1');
   });
 
-  testWidgets('방을 만들면 알림을 맞추고, 시작 화면은 목록으로 맞추고, 삭제하면 지운다', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final fake = FakeRoomAlerts();
-    final original = roomAlerts;
-    addTearDown(() => roomAlerts = original);
-    roomAlerts = fake;
-    final store = LocalRoomStore();
-    await tester.pumpWidget(ToongApp(store: store));
-    await tester.pumpAndSettle();
-
+  Future<void> createRoom(WidgetTester tester) async {
     await tester.tap(find.text('새 방 만들기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('확인'));
@@ -115,9 +108,27 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(1), '민수');
     await tester.tap(find.text('방 만들기'));
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('방을 만들면 알림을 맞추고, 시작 화면은 목록으로 맞추고, 삭제하면 지운다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final fake = FakeRoomAlerts();
+    final original = roomAlerts;
+    final originalReminders = reminders;
+    addTearDown(() {
+      roomAlerts = original;
+      reminders = originalReminders;
+    });
+    roomAlerts = fake;
+    reminders = FakeReminders(); // 알림이 이미 켜져 있다.
+    final store = LocalRoomStore();
+    await tester.pumpWidget(ToongApp(store: store));
+    await tester.pumpAndSettle();
+    await createRoom(tester);
     expect(fake.log, contains('update 저녁 모임'));
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('toong_room_alert_asked'), isTrue);
+    // 알림이 켜져 있으면 묻지 않는다.
+    expect(find.text('방 삭제 전에 알려드릴까요?'), findsNothing);
+    expect(find.textContaining('알림 켜기'), findsNothing);
 
     // 참여 중인 방 목록을 열면 목록으로 알림을 맞춘다.
     await tester.pageBack();
@@ -134,5 +145,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(fake.log, contains('cancel'));
     expect(await store.listRooms(), isEmpty);
+  });
+
+  testWidgets('알림이 꺼져 있으면 처음 방에서 한 번 묻고, 허용하면 켠다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final original = roomAlerts;
+    final originalReminders = reminders;
+    addTearDown(() {
+      roomAlerts = original;
+      reminders = originalReminders;
+    });
+    roomAlerts = FakeRoomAlerts();
+    final fake = FakeReminders()..on = false;
+    reminders = fake;
+    await tester.pumpWidget(ToongApp(store: LocalRoomStore()));
+    await tester.pumpAndSettle();
+    await createRoom(tester);
+    expect(find.text('방 삭제 전에 알려드릴까요?'), findsOneWidget);
+    await tester.tap(find.text('확인'));
+    await tester.pumpAndSettle();
+    expect(fake.asked, 1);
+    expect(find.text('알림을 켰어요. 방이 지워지기 전에 알려드릴게요.'), findsOneWidget);
+    expect(find.textContaining('알림 켜기'), findsNothing);
+  });
+
+  testWidgets('거절하면 방 화면에 알림 켜기가 남고, 다시 묻지 않는다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final original = roomAlerts;
+    final originalReminders = reminders;
+    addTearDown(() {
+      roomAlerts = original;
+      reminders = originalReminders;
+    });
+    roomAlerts = FakeRoomAlerts();
+    final fake = FakeReminders()
+      ..on = false
+      ..allow = false;
+    reminders = fake;
+    final store = LocalRoomStore();
+    await tester.pumpWidget(ToongApp(store: store));
+    await tester.pumpAndSettle();
+    await createRoom(tester);
+    await tester.tap(find.text('확인'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('설정 > 애플리케이션 > 퉁 > 알림'), findsOneWidget);
+    expect(find.text('삭제 전 알림이 꺼져 있어요 · 알림 켜기'), findsOneWidget);
+
+    // 방에 다시 들어와도 저절로 묻지는 않는다.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('참여중인 방 목록'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('저녁 모임'));
+    await tester.pumpAndSettle();
+    expect(find.text('방 삭제 전에 알려드릴까요?'), findsNothing);
+    expect(fake.asked, 1);
+
+    // 버튼으로 다시 켤 수 있다.
+    fake.allow = true;
+    await tester.tap(find.text('삭제 전 알림이 꺼져 있어요 · 알림 켜기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('확인'));
+    await tester.pumpAndSettle();
+    expect(fake.asked, 2);
+    expect(find.textContaining('알림 켜기'), findsNothing);
   });
 }

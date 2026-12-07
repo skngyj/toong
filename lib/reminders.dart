@@ -22,6 +22,9 @@ abstract class Reminders {
   /// 알림 권한을 묻는다(Android 13 이상). 허용됐으면 true.
   Future<bool> requestPermission();
 
+  /// 이 앱의 알림이 켜져 있는지. 알 수 없으면 null.
+  Future<bool?> enabled();
+
   /// 이 구독의 알림을 모두 지우고 다가오는 결제일로 다시 예약한다.
   Future<void> schedule(Subscription sub, {DateTime? now});
 
@@ -106,6 +109,16 @@ class PluginReminders implements Reminders {
           IOSFlutterLocalNotificationsPlugin
         >();
     return await ios?.requestPermissions(alert: true, sound: true) ?? false;
+  }
+
+  @override
+  Future<bool?> enabled() async {
+    await _init();
+    return _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >()
+        ?.areNotificationsEnabled();
   }
 
   @override

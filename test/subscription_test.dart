@@ -14,11 +14,19 @@ class FakeReminders implements Reminders {
   final cancelled = <String>[];
   final shown = <String>[];
   int asked = 0;
+
+  /// 권한을 물었을 때 사용자가 허용하는지.
+  bool allow = true;
   @override
   Future<bool> requestPermission() async {
     asked++;
-    return true;
+    if (allow) on = true;
+    return allow;
   }
+
+  bool? on = true;
+  @override
+  Future<bool?> enabled() async => on;
 
   @override
   Future<void> schedule(Subscription sub, {DateTime? now}) async =>
