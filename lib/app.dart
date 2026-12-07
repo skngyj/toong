@@ -82,7 +82,7 @@ class _ToongAppState extends State<ToongApp> {
   void initState() {
     super.initState();
     subscription = widget.links?.listen(openLink);
-    reminderTap = reminderTaps.stream.listen(openSubscription);
+    reminderTap = reminderTaps.stream.listen(openReminder);
     refreshSubscriptions();
   }
 
@@ -93,11 +93,16 @@ class _ToongAppState extends State<ToongApp> {
     super.dispose();
   }
 
-  /// 정기 구독 결제일 알림을 누르면 그 구독을 연다.
-  Future<void> openSubscription(String id) async {
+  /// 알림을 누르면 연다. 방 삭제 알림이면 그 방, 아니면 정기 구독.
+  Future<void> openReminder(String payload) async {
     await WidgetsBinding.instance.endOfFrame;
+    final roomId = payload.startsWith('room:') ? payload.substring(5) : null;
     navigator.currentState?.push(
-      MaterialPageRoute(builder: (_) => SubscriptionDetailPage(id: id)),
+      MaterialPageRoute(
+        builder: (_) => roomId != null
+            ? RoomPage(store: store, roomId: roomId)
+            : SubscriptionDetailPage(id: payload),
+      ),
     );
   }
 
@@ -550,6 +555,18 @@ String inviteText(Room room, {required Duration codeLeft}) {
       '퉁 앱에서 방 코드로 입장하거나 링크를 눌러주세요. 코드는 $left 동안 쓸 수 있어요.';
 }
 
+/// 처음 방에 들어갈 때 한 번만 알림 권한을 묻는다(방 삭제 전 알림용, Android 13 이상).
+Future<void> askRoomAlertPermission() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('toong_room_alert_asked') ?? false) return;
+    await prefs.setBool('toong_room_alert_asked', true);
+    await reminders.requestPermission();
+  } catch (error) {
+    debugPrint('room alert permission: $error');
+  }
+}
+
 /// 저장된 닉네임으로 바로 들어갈지 묻는다.
 Future<bool> askJoinAs(BuildContext context, String code, String nickname) =>
     askConfirm(
@@ -628,6 +645,7 @@ Future<bool> leaveRoom(BuildContext context, RoomStore store, Room room) async {
   if (!accepted || !context.mounted) return false;
   try {
     await store.leaveRoom(room);
+    unawaited(roomAlerts.cancel(room.id));
     if (context.mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('방에서 나왔어요.')));
@@ -952,6 +970,8 @@ class _EntryPageState extends State<EntryPage> {
               nickname.text.trim(),
             );
       if (room == null) return;
+      unawaited(roomAlerts.update(room));
+      unawaited(askRoomAlertPermission());
       if (myAccount != null) await registerAccount(room, myAccount);
       await NicknameStore().save(nickname.text);
       if (!mounted) return;
@@ -1067,6 +1087,7 @@ class _RoomListPageState extends State<RoomListPage> {
   load() async {
     final records = RecordStore();
     final rooms = await widget.store.listRooms();
+    unawaited(roomAlerts.sync(rooms));
     String? alert;
     for (final room in rooms) {
       alert = await keepCompleted(widget.store, room) ?? alert;
@@ -1093,6 +1114,7 @@ class _RoomListPageState extends State<RoomListPage> {
     if (!accepted || !mounted) return;
     try {
       await widget.store.deleteRoom(room);
+      unawaited(roomAlerts.cancel(room.id));
       if (!mounted) return;
       setState(() {
         future = load();
@@ -1378,6 +1400,7 @@ class _RoomPageState extends State<RoomPage> {
       final id = await widget.store.actorId();
       // 완료된 방은 서버에서 지워지기 전에 이 기기에 기록으로 남기고 가계부에 넣는다.
       final alert = await keepCompleted(widget.store, current);
+      unawaited(roomAlerts.update(current));
       if (mounted) {
         // 보고 있던 방이 방금 완료됐으면(다른 사람이 완료) 영수증이 나오는 화면을 띄운다.
         final justCompleted =
@@ -1442,6 +1465,7 @@ class _RoomPageState extends State<RoomPage> {
   Future<void> act(Future<Room> Function(Room room) action, String done) async {
     try {
       final updated = await action(room!);
+      unawaited(roomAlerts.update(updated));
       final alert = await keepCompleted(widget.store, updated);
       if (!mounted) return;
       setState(() => room = updated);
