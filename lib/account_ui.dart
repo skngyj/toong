@@ -58,9 +58,13 @@ class BankLogo extends StatelessWidget {
         ),
       );
     }
-    // 'iM뱅크(대구)'처럼 영문으로 시작하면 영문 첫 글자, 'BNK부산은행'은 '부'처럼 한글을 고른다.
-    final hangul = RegExp(r'[가-힣]').firstMatch(name.replaceAll('은행', ''));
-    final letter = hangul?.group(0) ?? (name.isEmpty ? '?' : name[0]);
+    // 'BNK부산은행'은 '부'처럼 한글 한 글자를 고르고, 'iM뱅크(대구)'처럼 한글이 은행·뱅크·괄호뿐이면
+    // 'iM'처럼 앞 두 글자를 쓴다.
+    final hangul = RegExp(r'[가-힣]')
+        .firstMatch(name.replaceAll(RegExp(r'은행|뱅크|뱅킹|\(.*\)'), ''));
+    final letter =
+        hangul?.group(0) ??
+        (name.isEmpty ? '?' : name.substring(0, name.length < 2 ? 1 : 2));
     return Container(
       width: size,
       height: size,
@@ -391,8 +395,13 @@ class _SendSheet extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '$to 님에게 $amountText 보내기',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              '$to 님에게 보내기',
+              style: const TextStyle(fontSize: 15, color: toongSub),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              amountText,
+              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 14),
             Container(
@@ -404,10 +413,24 @@ class _SendSheet extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    account.bankLabel,
-                    style: const TextStyle(color: toongSub),
+                  Row(
+                    children: [
+                      BankLogo(
+                        asset: bankLogo(account.bank),
+                        name: account.bankLabel,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${account.bankLabel} · 예금주 ${account.holder}',
+                          style: const TextStyle(color: toongSub),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
+                  const SizedBox(height: 6),
                   Text(
                     account.number,
                     style: const TextStyle(
@@ -416,24 +439,21 @@ class _SendSheet extends StatelessWidget {
                       letterSpacing: 1,
                     ),
                   ),
-                  Text('예금주 ${account.holder}'),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(
-                        child: OutlinedButton.icon(
+                        child: _CopyButton(
+                          label: '계좌 복사',
                           onPressed: () =>
                               copy(context, account.copyText, '계좌번호'),
-                          icon: const Icon(Icons.copy, size: 18),
-                          label: const Text('계좌 복사'),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: OutlinedButton.icon(
+                        child: _CopyButton(
+                          label: '금액 복사',
                           onPressed: () => copy(context, '$amount', '금액'),
-                          icon: const Icon(Icons.copy, size: 18),
-                          label: const Text('금액 복사'),
                         ),
                       ),
                     ],
@@ -441,30 +461,101 @@ class _SendSheet extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 22),
             const Text(
-              '송금할 앱을 고르세요',
-              style: TextStyle(fontWeight: FontWeight.bold),
+              '송금할 앱',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
+            const SizedBox(height: 2),
             const Text(
-              '계좌번호를 복사한 뒤 앱을 열어요. 앱에서 붙여넣거나, 앱이 복사한 계좌를 알아서 띄워 줄 거예요. '
-              '앱이 없으면 Play 스토어에서 찾아줘요.',
+              '누르면 계좌번호를 복사하고 그 앱을 열어요. 앱이 없으면 Play 스토어로 안내해요.',
               style: TextStyle(fontSize: 12.5, color: toongSub),
             ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final app in bankApps)
-                  ActionChip(
-                    avatar: BankLogo(asset: appLogo(app), name: app.name),
-                    label: Text(app.name),
-                    onPressed: () => open(context, app),
-                  ),
-              ],
+            const SizedBox(height: 12),
+            // 이름 길이와 상관없이 같은 크기의 칸 4개씩 줄을 맞춘다.
+            LayoutBuilder(
+              builder: (context, box) {
+                const columns = 4;
+                const gap = 8.0;
+                final width = (box.maxWidth - gap * (columns - 1)) / columns;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final app in bankApps)
+                      SizedBox(
+                        width: width,
+                        child: _AppTile(
+                          app: app,
+                          onTap: () => open(context, app),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _CopyButton extends StatelessWidget {
+  const _CopyButton({required this.label, required this.onPressed});
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: onPressed,
+    style: OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 44),
+      backgroundColor: toongCanvas,
+    ),
+    icon: const Icon(Icons.copy, size: 18),
+    label: Text(label),
+  );
+}
+
+/// 송금 앱 한 칸: 로고 위, 이름 아래(한 줄).
+class _AppTile extends StatelessWidget {
+  const _AppTile({required this.app, required this.onTap});
+  final BankApp app;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: app.name,
+    excludeSemantics: true,
+    child: Material(
+      color: toongSoft,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: SizedBox(
+          height: 84,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              BankLogo(asset: appLogo(app), name: app.name, size: 32),
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                // 긴 이름은 줄을 바꾸지 않고 글자를 조금 줄여 한 줄에 맞춘다.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    app.name,
+                    maxLines: 1,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),
