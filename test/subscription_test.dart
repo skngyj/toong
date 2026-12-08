@@ -404,7 +404,8 @@ void main() {
     expect(find.text('5,666원 송금하기'), findsOneWidget);
     await tester.tap(find.text('5,666원 송금하기'));
     await tester.pumpAndSettle();
-    expect(find.text('민수 님에게 5,666원 보내기'), findsOneWidget);
+    expect(find.text('민수 님에게 보내기'), findsOneWidget);
+    expect(find.text('5,666원'), findsWidgets);
   });
 
   testWidgets('함께 쓰는 마지막 달을 정하면 저장된다', (tester) async {

@@ -217,7 +217,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('송금하기'));
     await tester.pumpAndSettle();
-    expect(find.text('지수 님에게 15,000원 보내기'), findsOneWidget);
+    expect(find.text('지수 님에게 보내기'), findsOneWidget);
+    expect(find.text('15,000원'), findsWidgets);
     expect(find.text('3333-01-1234567'), findsOneWidget);
     expect(find.text('NH올원뱅크'), findsOneWidget);
     expect(find.text('IBK기업은행'), findsOneWidget);
