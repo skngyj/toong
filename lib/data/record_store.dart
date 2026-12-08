@@ -7,6 +7,11 @@ import '../domain/record.dart';
 class RecordStore {
   static const _key = 'toong_records';
 
+  /// 사용자가 지운 기록의 방 id. 완료된 방은 서버에서 지워지기 전까지 목록을 열 때마다
+  /// 다시 저장되므로, 지운 방은 다시 저장하지 않도록 기억해 둔다.
+  static const _removedKey = 'toong_records_removed';
+  static const _removedLimit = 200;
+
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
 
   /// 최근에 완료한 기록부터 돌려준다.
@@ -22,6 +27,7 @@ class RecordStore {
   Future<void> keep(Room room) async {
     if (!room.isCompleted) return;
     final prefs = await _prefs;
+    if ((prefs.getStringList(_removedKey) ?? []).contains(room.id)) return;
     final raw = prefs.getStringList(_key) ?? [];
     if (raw.map(SettlementRecord.decode).any((r) => r.roomId == room.id)) {
       return;
@@ -51,6 +57,16 @@ class RecordStore {
     await prefs.setStringList(
       _key,
       raw.where((s) => SettlementRecord.decode(s).roomId != roomId).toList(),
+    );
+    final removed = [
+      ...(prefs.getStringList(_removedKey) ?? []).where((id) => id != roomId),
+      roomId,
+    ];
+    await prefs.setStringList(
+      _removedKey,
+      removed.length > _removedLimit
+          ? removed.sublist(removed.length - _removedLimit)
+          : removed,
     );
   }
 }
