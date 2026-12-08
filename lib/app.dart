@@ -644,6 +644,9 @@ Future<bool?> askClaim(BuildContext context, String name) => showDialog<bool>(
         children: [
           Expanded(
             child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 54),
+              ),
               onPressed: () => Navigator.pop(context, false),
               child: const Text('새로 참여'),
             ),
@@ -1337,6 +1340,9 @@ class _RecordPageState extends State<RecordPage> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: saving ? null : saveImage,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(double.infinity, 54),
+                      ),
                       icon: const Icon(Icons.download_outlined),
                       label: Text(saving ? '저장 중…' : '이미지 저장'),
                     ),
