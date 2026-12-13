@@ -85,6 +85,48 @@ class PluginReminders implements Reminders {
     }
   }
 
+  static const pushChannel = AndroidNotificationChannel(
+    'toong_push',
+    '방 소식',
+    description: '송금 완료처럼 방에서 생긴 일을 알려줘요.',
+    importance: Importance.high,
+  );
+
+  /// 푸시 알림 채널을 만든다. 앱이 꺼져 있을 때 오는 푸시도 이 채널로 뜬다.
+  Future<void> createPushChannel() async {
+    await _init();
+    await _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >()
+        ?.createNotificationChannel(pushChannel);
+  }
+
+  /// 앱을 쓰는 중에 온 푸시를 보여준다(이때는 시스템이 대신 띄우지 않는다).
+  Future<void> showPush(
+    int id,
+    String title,
+    String body,
+    String payload,
+  ) async {
+    await _init();
+    await _plugin.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          pushChannel.id,
+          pushChannel.name,
+          channelDescription: pushChannel.description,
+          importance: Importance.high,
+          priority: Priority.high,
+        ),
+      ),
+      payload: payload,
+    );
+  }
+
   /// 앱이 켜질 때 부른다. 알림으로 켜졌는지 확인하고 알림을 받을 준비를 한다.
   Future<void> start() async {
     try {
