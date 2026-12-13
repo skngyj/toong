@@ -24,6 +24,7 @@ import 'freeze_effect.dart';
 import 'ledger_page.dart';
 import 'qr_page.dart';
 import 'receipt_view.dart';
+import 'push.dart';
 import 'reminders.dart';
 import 'subscription_page.dart';
 import 'data/subscription_store.dart';
@@ -3934,6 +3935,8 @@ class _SettlementPageState extends State<SettlementPage>
     setState(() => busy = true);
     try {
       final updated = await widget.store.markTransfer(room, t, paid: !paid);
+      // 송금 완료로 표시했으면 상대방에게 푸시 알림을 보낸다.
+      if (!paid) unawaited(push.transferPaid(updated, t));
       // 완료된 방이면 기기에 저장된 정산 기록도 새 표시로 바꾼다.
       await RecordStore().replace(updated);
       if (mounted) {

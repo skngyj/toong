@@ -67,6 +67,7 @@
 13. `202612060001_thirty_days.sql` 삭제 기한 마지막 입력 후 30일(완료 방은 12시간), 연장은 앱에서 없앰(서버 함수는 마지막 입력 시각만 갱신), 얼리기는 녹일 때까지 누구도 입력 못 하는 잠금이고 개수 제한 없음, 얼리기·녹이기도 입력으로 침
 14. `202612060002_securities.sql` `set_toong_account`가 증권사 코드 10개(daishin, miraeasset, samsungsec, shinhansec, nhsec, kbsec, kiwoom, tosssec, hanasec, kis)도 받음
 15. `202612070001_delete_expense.sql` `delete_toong_expense`(지출 하나 삭제. 방장은 모든 지출, 참여자는 허용된 방에서 자기가 넣은 지출만, 얼린 방·완료 방 불가, 마지막 입력 시각 갱신)
+16. `202612130001_push_tokens.sql` `toong_push_tokens`(기기 푸시 토큰, 앱은 `register_toong_push_token`으로 자기 토큰만 등록, 읽기는 service role만), Edge Function `push-notify`용 service role 읽기 권한. 발송에는 Supabase 비밀 값 `FCM_SERVICE_ACCOUNT`(Firebase 서비스 계정 JSON)가 필요
 
 Edge Function `scan-receipt`(v8): 영수증만(메뉴판 모드 삭제), 500·503 시 1회 재시도, 가려진 이름·금액은 null로 남김, 메뉴를 못 읽어도 빈 결과(200).
 
