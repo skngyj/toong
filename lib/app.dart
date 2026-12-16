@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -1047,7 +1048,8 @@ class _EntryPageState extends State<EntryPage> {
             decoration: InputDecoration(
               labelText: widget.creating ? '방 이름' : '방 코드',
               hintText: widget.creating ? '예: $nameExample' : '예: ABC2345',
-              suffixIcon: widget.creating
+              // 웹(시연용)에는 카메라 QR 스캔이 없다. 방 코드를 직접 넣는다.
+              suffixIcon: widget.creating || kIsWeb
                   ? null
                   : IconButton(
                       onPressed: scan,

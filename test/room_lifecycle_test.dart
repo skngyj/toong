@@ -254,6 +254,14 @@ void main() {
       isNull,
     );
     expect(codeFromLink(Uri.parse('https://example.com/?c=ABC2345')), isNull);
+    expect(
+      codeFromLink(Uri.parse('https://toong.kro.kr/?c=abc2345')),
+      'ABC2345',
+    );
+    expect(
+      codeFromLink(Uri.parse('https://toong.kro.kr/app/?c=ABC2345')),
+      isNull,
+    );
     expect(codeFromLink(Uri.parse('toong://join/abc2345')), 'ABC2345');
     expect(codeFromLink(Uri.parse('toong://join/A1B2C3D4')), 'A1B2C3D4');
     expect(codeFromLink(Uri.parse('toong://join')), isNull);

@@ -139,6 +139,7 @@
       <button class="btn small" id="copy" type="button">코드 복사</button>
     </div>
     <a class="btn primary" id="open" href="#">퉁 앱에서 열기</a>
+    <a class="btn ghost" id="web" href="app/" style="margin-top:8px">웹에서 참여하기 (시연판)</a>
     <p class="lead" style="margin-top:12px;font-size:14px">
       열리지 않으면 앱의 <b>방 코드로 입장</b>에 위 코드를 넣어주세요. 방 코드는 정해진 시간 동안만 쓸 수 있어요.
     </p>
@@ -210,6 +211,8 @@
       encodeURIComponent(back) + ';end';
   }
   $('open').href = appLink;
+  // 앱 없이 브라우저에서 바로 참여하는 웹 시연판(/app/).
+  $('web').href = 'app/?c=' + raw;
 
   $('copy').addEventListener('click', function () {
     function fallback() {

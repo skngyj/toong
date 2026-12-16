@@ -33,6 +33,9 @@ String codeRemainingLabel(Duration left) {
 /// 앱 미설치 친구도 열 수 있는 방 초대 웹 페이지(GitHub Pages, 저장소의 `site/`).
 const webBase = 'https://skngyj.github.io/toong/';
 
+/// 초대 페이지에 연결한 사용자 도메인. [webBase]는 이 주소로 넘어가므로, 이 주소의 링크·QR도 받는다.
+const customWebHost = 'toong.kro.kr';
+
 /// 카톡 등으로 보내는 방 링크. 웹 페이지가 열리고, 앱이 있으면 `퉁 앱에서 열기`로
 /// 앱([appLink])을 연다. 앱이 없으면 방 코드와 Android 앱 받기를 보여준다.
 ///
@@ -48,7 +51,8 @@ String? codeFromLink(Uri uri) {
   final String raw;
   if (uri.scheme == 'toong' && uri.host == 'join') {
     raw = uri.pathSegments.firstOrNull ?? '';
-  } else if (uri.toString().startsWith(webBase)) {
+  } else if (uri.toString().startsWith(webBase) ||
+      (uri.host == customWebHost && uri.path.replaceAll('/', '').isEmpty)) {
     raw = uri.queryParameters['c'] ?? '';
   } else {
     return null;

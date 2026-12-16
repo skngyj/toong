@@ -1,14 +1,15 @@
-# site/ 폴더(방 초대 웹 페이지)를 GitHub Pages에 올린다.
-# 주소: https://skngyj.github.io/toong/?c=방코드
+# site/ 폴더(방 초대 웹 페이지)와 웹 시연판 앱(/app/)을 GitHub Pages에 올린다.
+# 주소: https://skngyj.github.io/toong/?c=방코드, 웹 시연판은 /app/
+# (사용자 도메인을 Settings > Pages > Custom domain에 넣으면 그 주소로 바뀐다.)
 #
 # 처음 한 번 저장소 Settings > Pages > Build and deployment > Source를
 # "GitHub Actions"로 바꿔야 올라간다.
-name: Web link page
+name: Web link page and web app
 
 on:
   push:
     branches: [main]
-    paths: [site/**, .github/workflows/pages.yml]
+    paths: [site/**, web/**, lib/**, pubspec.yaml, pubspec.lock, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -28,9 +29,31 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
+      - id: pages
+        uses: actions/configure-pages@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.3
+          channel: stable
+          cache: true
+      - name: Build web app
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          # 사용자 도메인이면 "", 아니면 "/toong"
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: |
+          flutter pub get
+          # CanvasKit을 함께 올려 구글 CDN이 막힌 곳에서도 열리게 한다.
+          flutter build web --release --no-web-resources-cdn --no-wasm-dry-run \
+            --base-href "$BASE_PATH/app/" \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+          mkdir -p _site
+          cp -r site/. _site/
+          cp -r build/web _site/app
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4

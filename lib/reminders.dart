@@ -13,7 +13,7 @@ import 'domain/subscription.dart';
 const reminderMonths = 12;
 
 /// 정기 구독 결제일 알림. 위젯 테스트에서 바꿔 끼울 수 있게 변수로 둔다.
-Reminders reminders = PluginReminders();
+Reminders reminders = kIsWeb ? const NoReminders() : PluginReminders();
 
 /// 알림을 눌렀을 때 그 구독 id가 들어온다.
 final reminderTaps = StreamController<String>.broadcast();
@@ -209,7 +209,7 @@ class PluginReminders implements Reminders {
 }
 
 /// 방 삭제 전 알림. 위젯 테스트에서 바꿔 끼운다.
-RoomAlerts roomAlerts = PluginRoomAlerts();
+RoomAlerts roomAlerts = kIsWeb ? const NoRoomAlerts() : PluginRoomAlerts();
 
 abstract class RoomAlerts {
   /// 이 방의 삭제 전 알림을 다시 맞춘다. 완료된 방이면 지운다.
@@ -300,4 +300,30 @@ class PluginRoomAlerts implements RoomAlerts {
     _scheduled.remove(roomId);
     await _cancelIds(roomId);
   });
+}
+
+/// 기기 알림이 없는 곳(웹 시연판). 알림이 켜진 것처럼 답해 권한을 묻지 않는다.
+class NoReminders implements Reminders {
+  const NoReminders();
+  @override
+  Future<bool> requestPermission() async => true;
+  @override
+  Future<bool?> enabled() async => true;
+  @override
+  Future<void> schedule(Subscription sub, {DateTime? now}) async {}
+  @override
+  Future<void> cancel(Subscription sub) async {}
+  @override
+  Future<void> showNow(Subscription sub) async {}
+}
+
+/// 방 삭제 전 알림을 예약하지 않는다(웹 시연판).
+class NoRoomAlerts implements RoomAlerts {
+  const NoRoomAlerts();
+  @override
+  Future<void> update(Room room) async {}
+  @override
+  Future<void> sync(List<Room> rooms) async {}
+  @override
+  Future<void> cancel(String roomId) async {}
 }
