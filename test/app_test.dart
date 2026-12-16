@@ -10,6 +10,9 @@ import 'package:toong/freeze_effect.dart';
 import 'package:toong/data/room_store.dart';
 import 'package:toong/domain/models.dart';
 import 'package:toong/receipt_view.dart';
+import 'package:toong/push.dart';
+
+import 'push_test.dart' show FakePush;
 
 void main() {
   testWidgets('시작 화면과 게스트 주의 안내가 보인다', (tester) async {
@@ -154,8 +157,13 @@ void main() {
         return null;
       },
     );
+    final fake = FakePush();
+    push = fake;
+    addTearDown(() => push = NoPush());
     await tester.pumpWidget(ToongApp(store: LocalRoomStore()));
     await roomWithExpense(tester);
+    // 새 지출을 넣으면 다른 참여자에게 알릴 것을 요청한다.
+    expect(fake.expenses, hasLength(1));
 
     await scrollTo(tester, find.text('정산 완료'));
     await tester.tap(find.text('정산 완료'));
@@ -166,6 +174,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     // 영수증이 출력기에서 끊기며 나오는 중에는 확인 버튼이 없다.
+    expect(fake.completed, hasLength(1));
     expect(find.byType(PrintReceiptPage), findsOneWidget);
     expect(find.text('영수증 출력 중… 누르면 건너뛰어요'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, '확인'), findsNothing);

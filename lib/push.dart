@@ -23,14 +23,29 @@ const toongFirebase = FirebaseOptions(
 Push push = NoPush();
 
 abstract class Push {
-  /// 송금 완료를 표시한 뒤 부른다. 그 송금의 상대방에게 알림이 간다. 실패해도 조용히 넘어간다.
+  /// 송금 완료를 표시한 뒤 부른다. 그 송금의 상대방에게 알림이 간다.
   Future<void> transferPaid(Room room, Transfer transfer);
+
+  /// 새 지출을 넣은 뒤 부른다. 다른 참여자 모두에게 알림이 간다(고칠 때는 부르지 않는다).
+  Future<void> expenseAdded(Room room, String expenseId);
+
+  /// 방장이 정산을 완료한 뒤 부른다. 다른 참여자 모두에게 알림이 간다.
+  Future<void> roomCompleted(Room room);
+
+  /// 방에 들어온 뒤 부른다. 방장에게 알림이 간다.
+  Future<void> memberJoined(Room room);
 }
 
 /// 푸시를 쓰지 않는 앱(로컬 저장, 테스트).
 class NoPush implements Push {
   @override
   Future<void> transferPaid(Room room, Transfer transfer) async {}
+  @override
+  Future<void> expenseAdded(Room room, String expenseId) async {}
+  @override
+  Future<void> roomCompleted(Room room) async {}
+  @override
+  Future<void> memberJoined(Room room) async {}
 }
 
 class FcmPush implements Push {
@@ -104,22 +119,38 @@ class FcmPush implements Push {
     );
   }
 
-  @override
-  Future<void> transferPaid(Room room, Transfer transfer) async {
+  /// 서버가 방에 실제로 그 일이 있는지 확인한 뒤 보낸다. 같은 일은 한 번만 간다. 실패해도 조용히 넘어간다.
+  Future<void> _notify(
+    Room room,
+    String kind, [
+    Map<String, String>? extra,
+  ]) async {
     try {
       await client.functions.invoke(
         'push-notify',
-        body: {
-          'kind': 'transfer_paid',
-          'room_id': room.id,
-          'from': transfer.from,
-          'to': transfer.to,
-        },
+        body: {'kind': kind, 'room_id': room.id, ...?extra},
       );
     } catch (error) {
       debugPrint('push notify: $error');
     }
   }
+
+  @override
+  Future<void> transferPaid(Room room, Transfer transfer) => _notify(
+    room,
+    'transfer_paid',
+    {'from': transfer.from, 'to': transfer.to},
+  );
+
+  @override
+  Future<void> expenseAdded(Room room, String expenseId) =>
+      _notify(room, 'expense_added', {'expense_id': expenseId});
+
+  @override
+  Future<void> roomCompleted(Room room) => _notify(room, 'room_completed');
+
+  @override
+  Future<void> memberJoined(Room room) => _notify(room, 'member_joined');
 }
 
 /// 푸시 알림 id. 구독(100 단위)·방 삭제 알림(10억부터) id와 겹치지 않게 20억 근처를 쓴다.
