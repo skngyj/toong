@@ -627,7 +627,10 @@ Future<Room?> joinWithClaim(
     if (answer == null) return null;
     claim = answer;
   }
-  return store.joinRoom(code, nickname, claim: claim);
+  final room = await store.joinRoom(code, nickname, claim: claim);
+  // 방장에게 새 참여자를 알린다. 이미 들어와 있던 방이면 서버가 다시 보내지 않는다.
+  unawaited(push.memberJoined(room));
+  return room;
 }
 
 /// "이어받기"면 true, "새로 참여"면 false, 창을 닫으면 null.
@@ -1671,7 +1674,10 @@ class _RoomPageState extends State<RoomPage> {
       completing = false;
     }
     final done = room;
-    if (!mounted || done == null || !done.isCompleted) return;
+    if (done == null || !done.isCompleted) return;
+    // 다른 참여자에게 정산이 끝났다고 알린다.
+    unawaited(push.roomCompleted(done));
+    if (!mounted) return;
     await printReceipt(done);
   }
 
@@ -2480,6 +2486,10 @@ class _ExpensePageState extends State<ExpensePage> {
     try {
       // 지출 하나만 저장한다. 방장은 모든 지출을, 허용된 방의 참여자는 자기 지출을 다룬다.
       await widget.store.putExpense(widget.room, expense);
+      // 새 지출이면 다른 참여자에게 알린다. 고친 지출은 알리지 않는다.
+      if (widget.original == null) {
+        unawaited(push.expenseAdded(widget.room, expense.id));
+      }
       if (mounted) Navigator.pop(context);
     } catch (error) {
       if (mounted) await showFailure(context, error);
