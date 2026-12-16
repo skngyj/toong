@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -362,6 +363,9 @@ Future<void> Function(Uint8List png, String name) saveImageToGallery =
     _saveWithGal;
 
 Future<void> _saveWithGal(Uint8List png, String name) async {
+  if (kIsWeb) {
+    throw StateError('웹에서는 이미지를 저장할 수 없어요. 앱에서 저장해 주세요.');
+  }
   if (!await Gal.hasPermission() && !await Gal.requestPermission()) {
     throw StateError('사진 앱 접근을 허용해야 영수증 이미지를 저장할 수 있어요.');
   }
